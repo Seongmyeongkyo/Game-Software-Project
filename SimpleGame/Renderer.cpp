@@ -236,6 +236,7 @@ void Renderer::Resize(int width, int height)
 
 void Renderer::BeginFrame(Color background)
 {
+    m_FrameDrawCalls = 0;
     m_DrawOffset = Vec2();
     if (!m_Initialized)
     {
@@ -287,11 +288,11 @@ void Renderer::BeginOverlay()
     Flush();
     if (m_SceneOffscreen)
     {
-        m_PostProcess->Composite(m_ViewportX,
-                                 m_ViewportY,
-                                 m_ViewportWidth,
-                                 m_ViewportHeight,
-                                 m_PostSettings);
+        m_FrameDrawCalls += m_PostProcess->Composite(m_ViewportX,
+                                                     m_ViewportY,
+                                                     m_ViewportWidth,
+                                                     m_ViewportHeight,
+                                                     m_PostSettings);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(m_ViewportX, m_ViewportY, m_ViewportWidth, m_ViewportHeight);
@@ -331,6 +332,7 @@ void Renderer::Flush()
                  m_Vertices.data(),
                  GL_STREAM_DRAW);
     glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(m_Vertices.size()));
+    ++m_FrameDrawCalls;
     m_Vertices.clear();
 }
 

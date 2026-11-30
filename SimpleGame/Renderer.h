@@ -67,6 +67,11 @@ public:
     void BeginOverlay();
     void EndFrame();
 
+    unsigned FrameDrawCalls() const
+    {
+        return m_FrameDrawCalls;
+    }
+
     void SetDrawOffset(Vec2 offset)
     {
         m_DrawOffset = offset;
@@ -156,6 +161,7 @@ private:
     GLuint m_BatchTexture = 0;
     GLint m_LinearSceneUniform = -1;
     bool m_InOverlay = false;
+    unsigned m_FrameDrawCalls = 0;
     Vec2 m_DrawOffset;
     bool m_SceneOffscreen = false;
     PostProcessSettings m_PostSettings;

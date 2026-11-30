@@ -26,7 +26,9 @@ but WITHOUT ANY WARRANTY.
 #include "LevelManager.h"
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -164,6 +166,47 @@ namespace
         return saved;
     }
 
+    void LogFramePerformance(unsigned drawCalls)
+    {
+        using Clock = std::chrono::steady_clock;
+        const auto now = Clock::now();
+        static auto intervalStart = now;
+        static bool started = false;
+        static unsigned frames = 0;
+        static uint64_t totalDrawCalls = 0;
+        static unsigned minDrawCalls = 0;
+        static unsigned maxDrawCalls = 0;
+
+        if (!started)
+        {
+            started = true;
+            return;
+        }
+
+        minDrawCalls = frames == 0 ? drawCalls : std::min(minDrawCalls, drawCalls);
+        maxDrawCalls = frames == 0 ? drawCalls : std::max(maxDrawCalls, drawCalls);
+        ++frames;
+        totalDrawCalls += drawCalls;
+
+        const double seconds = std::chrono::duration<double>(now - intervalStart).count();
+        if (seconds < 1.0)
+        {
+            return;
+        }
+
+        std::printf("[Perf] FPS %.1f | Draw calls/frame %u (avg %.1f, min %u, max %u)\n",
+                    frames / seconds,
+                    drawCalls,
+                    static_cast<double>(totalDrawCalls) / frames,
+                    minDrawCalls,
+                    maxDrawCalls);
+        std::fflush(stdout);
+
+        intervalStart = now;
+        frames = 0;
+        totalDrawCalls = 0;
+    }
+
     void RenderScene()
     {
         if (!renderer || !state || shuttingDown)
@@ -183,6 +226,10 @@ namespace
             return;
         }
         glutSwapBuffers();
+        if (!captureMode)
+        {
+            LogFramePerformance(renderer->FrameDrawCalls());
+        }
     }
 
     void Resize(int width, int height)

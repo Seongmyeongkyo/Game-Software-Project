@@ -36,11 +36,12 @@ public:
     bool Initialize();
     bool Resize(int width, int height);
     bool BeginScene();
-    void Composite(int viewportX,
-                   int viewportY,
-                   int viewportWidth,
-                   int viewportHeight,
-                   const PostProcessSettings& settings);
+    // Returns the number of fullscreen draw calls submitted by this composite.
+    unsigned Composite(int viewportX,
+                       int viewportY,
+                       int viewportWidth,
+                       int viewportHeight,
+                       const PostProcessSettings& settings);
 
     bool IsReady() const
     {
@@ -91,6 +92,7 @@ private:
 
     bool m_Initialized = false;
     bool m_TargetsReady = false;
+    unsigned m_CompositeDrawCalls = 0;
     GLuint m_VertexArray = 0;
     GLuint m_FilterProgram = 0;
     GLuint m_BlurProgram = 0;

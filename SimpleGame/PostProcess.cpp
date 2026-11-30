@@ -399,6 +399,7 @@ void PostProcess::DrawFullscreen()
 {
     glBindVertexArray(m_VertexArray);
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    ++m_CompositeDrawCalls;
 }
 
 void PostProcess::Filter(const Target& source,
@@ -435,16 +436,17 @@ void PostProcess::Blur(const Target& source,
     DrawFullscreen();
 }
 
-void PostProcess::Composite(int viewportX,
-                            int viewportY,
-                            int viewportWidth,
-                            int viewportHeight,
-                            const PostProcessSettings& settings)
+unsigned PostProcess::Composite(int viewportX,
+                                int viewportY,
+                                int viewportWidth,
+                                int viewportHeight,
+                                const PostProcessSettings& settings)
 {
     if (!IsReady())
     {
-        return;
+        return 0;
     }
+    m_CompositeDrawCalls = 0;
     const float exposure = SafeFloat(settings.exposure, 1.15f, 0.05f, 8.0f);
     const float bloom = settings.enabled && settings.bloomEnabled
                             ? SafeFloat(settings.bloomStrength, 0.18f, 0.0f, 2.0f)
@@ -506,4 +508,5 @@ void PostProcess::Composite(int viewportX,
     glBindTexture(GL_TEXTURE_2D, 0);
     glBindVertexArray(0);
     glUseProgram(0);
+    return m_CompositeDrawCalls;
 }
