@@ -2,6 +2,7 @@
 #include "WorldActors.h"
 #include "SceneDrawing.h"
 #include "CombatVisuals.h"
+#include "LumiaScenery.h"
 
 namespace prototype
 {
@@ -86,12 +87,6 @@ namespace prototype
         const auto p = WorldPosition();
         switch (m_Kind)
         {
-        case DecorationKind::Tree:
-            drawing.Tree(p.x, p.y, Hash(int(p.x), int(p.y)));
-            break;
-        case DecorationKind::Crystal:
-            drawing.Crystal(p.x, p.y, 60 + float(Hash(int(p.x), int(p.y)) % 35));
-            break;
         case DecorationKind::Lamp:
             drawing.Lamp(p.x, p.y);
             break;
@@ -121,6 +116,10 @@ namespace prototype
         interaction.radius = 2.2;
         interaction.label = anchor.name;
         SetInteraction(interaction);
+        if (anchor.target == echo::QuestTarget::Grove)
+        {
+            AddLumiaGrove(*this);
+        }
     }
 
     void QuestActor::Update(double, const SceneContext& context)

@@ -23,6 +23,7 @@ namespace prototype
     {
         Background,
         Ground,
+        Scenery,
         GroundEffect,
         World,
         Effect,

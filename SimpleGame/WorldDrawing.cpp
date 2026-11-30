@@ -365,24 +365,6 @@ namespace prototype
         {
             QuestNpc(anchor);
         }
-        else if (anchor.target == echo::QuestTarget::Grove)
-        {
-            Ellipse(p.x, p.y + 1, 22, 9, C(0x3D6D5E, .5f));
-            draw->Line(Vec2(p.x, p.y), Vec2(p.x + 2, p.y - 32), 3, C(0x6F9C7E));
-            Ellipse(p.x - 7, p.y - 24, 10, 5, C(0x76AE8E));
-            Ellipse(p.x + 10, p.y - 32, 11, 6, C(0x9EC3A2));
-
-            if (game->quests.GroveDecorated())
-            {
-                for (int index = 0; index < 5; ++index)
-                {
-                    const float x = p.x - 17 + index * 8.0f;
-                    const float y = p.y - 7 - (index % 2) * 5.0f;
-                    draw->Circle(x, y, 4, C(0xDFC39F));
-                    draw->Circle(x, y, 1.5f, C(0xFFF0C3));
-                }
-            }
-        }
         else if (anchor.target == echo::QuestTarget::Trace)
         {
             Ring(p.x, p.y, 23, 9, 1, C(0x96D7CB, .55f));
@@ -400,7 +382,7 @@ namespace prototype
             draw->Circle(p.x - 3, p.y - 21, 2, C(0xB6C3BC));
             draw->Circle(p.x + 3, p.y - 21, 2, C(0xB6C3BC));
         }
-        else
+        else if (anchor.target != echo::QuestTarget::Grove)
         {
             Ellipse(p.x, p.y + 1, 21, 8, C(0x06121D, .5f));
             draw->Line(p, Vec2(p.x, p.y - 22), 5, C(0x486275));
@@ -417,7 +399,8 @@ namespace prototype
         }
 
         const bool active = game->quests.Tracked().target == anchor.target;
-        const float labelY = p.y - (anchor.npc ? 78.0f : 65.0f);
+        const float labelY =
+            p.y - (anchor.npc || anchor.target == echo::QuestTarget::Grove ? 78.0f : 65.0f);
         std::wstring name = anchor.name;
         if (anchor.target == echo::QuestTarget::Harin && !game->quests.LinksDisabled() && !active)
         {
@@ -451,36 +434,6 @@ namespace prototype
         draw->Line(Vec2(p.x, p.y - 75), Vec2(p.x + 15, p.y - 75), 3, C(0x60748C));
         draw->Circle(p.x + 15, p.y - 73, 11, C(0xFFDDA4, .06f).Emissive(.6f));
         draw->Rect(p.x + 8, p.y - 75, 14, 3, C(0xF1D9B0).Emissive(2.4f));
-    }
-
-    void SceneDrawing::Tree(double x, double y, uint32_t seed)
-    {
-        Vec2 p = Iso(x, y);
-        Ellipse(p.x, p.y + 2, 29, 11, C(0x020D16, .34f));
-        draw->Line(p, Vec2(p.x, p.y - 51), 6, C(0x3B4859));
-        float h = 48 + float(seed % 18);
-        Poly({Vec2(p.x, p.y - h - 36),
-              Vec2(p.x + 31, p.y - 31),
-              Vec2(p.x, p.y - 19),
-              Vec2(p.x - 31, p.y - 31)},
-             C(0x285D64));
-        Poly({Vec2(p.x, p.y - h - 36), Vec2(p.x + 31, p.y - 31), Vec2(p.x, p.y - 19)}, C(0x368578));
-        draw->Line(Vec2(p.x, p.y - h - 30), Vec2(p.x, p.y - 27), 1, C(0x80C6A2, .3f));
-    }
-
-    void SceneDrawing::Crystal(double x, double y, float height)
-    {
-        Vec2 p = Iso(x, y);
-        Ellipse(p.x, p.y, 38, 17, C(0x76E6D2, .035f));
-        Poly({Vec2(p.x, p.y - height),
-              Vec2(p.x + 14, p.y - 20),
-              Vec2(p.x, p.y + 2),
-              Vec2(p.x - 14, p.y - 20)},
-             C(0x3EBAAC));
-        Poly({Vec2(p.x, p.y - height), Vec2(p.x + 14, p.y - 20), Vec2(p.x, p.y + 2)},
-             C(0x81F1D1).Emissive(2.0f));
-        draw->Line(Vec2(p.x, p.y - height), Vec2(p.x, p.y + 2), 1, C(0xE0FFEA).Emissive(2.8f));
-        Ring(p.x, p.y + 5, 25, 11, 1, C(0x66E0CB, .45f).Emissive(.7f));
     }
 
     void SceneDrawing::Portal(double x, double y)

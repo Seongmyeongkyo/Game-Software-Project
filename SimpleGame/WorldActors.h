@@ -17,8 +17,6 @@ namespace prototype
 
     enum class DecorationKind
     {
-        Tree,
-        Crystal,
         Lamp,
         Portal,
         Cafe,

@@ -9,6 +9,10 @@ namespace echo
     class NpcWorld;
     constexpr double ResonanceHubRadius = 2.8;
     constexpr double MonsterSimulationRadius = 20.0;
+    constexpr int CombatZoneSize = 12;
+    constexpr int BossHomeOffsetX = 6;
+    constexpr int BossHomeOffsetY = 4;
+    constexpr double BossPulseRadius = 3.0;
 
     struct Growth
     {

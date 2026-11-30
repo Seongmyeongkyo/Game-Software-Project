@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "LumiaLevel.h"
+#include "LumiaScenery.h"
 #include "WorldActors.h"
 #include "ActorCollection.h"
 #include "WorldLayout.h"
@@ -12,7 +13,7 @@ namespace prototype
         PlaceQuestActors();
         Group("landmarks")
             .Spawn<EnvironmentActor>("boss-arena", EnvironmentKind::Arena)
-            .SetPosition(6, 4);
+            .SetPosition(echo::BossHomeOffsetX, echo::BossHomeOffsetY);
         Actor* player = Group("characters").FindChild("player");
         Group("characters").Spawn<Actor>("residents");
         player->Spawn<AttackRangeActor>();
@@ -28,15 +29,7 @@ namespace prototype
 
     void LumiaLevel::PopulateCell(Actor& cell, int x, int y)
     {
-        if (layout::DecorationAnchor(x, y))
-        {
-            cell.Spawn<DecorationActor>("tree", DecorationKind::Tree).SetDrawDistance(15);
-        }
-        if (layout::Mod(x, 6) == 1 && layout::Mod(y, 6) == 1
-            && (std::abs(x) > 3 || std::abs(y) > 3))
-        {
-            cell.Spawn<DecorationActor>("crystal", DecorationKind::Crystal).SetDrawDistance(15);
-        }
+        PopulateLumiaScenery(cell, x, y);
     }
 
     void LumiaLevel::SynchronizeEntities(const echo::GameState& state)

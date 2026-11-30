@@ -11,7 +11,6 @@ namespace
     constexpr int MaximumCounter = 1000000000;
     constexpr size_t MaximumMonsters = 100000;
     constexpr size_t MaximumDrops = 250000;
-    constexpr double ZoneSize = 12.0;
 
     int AddBounded(int value, int amount)
     {
@@ -170,10 +169,10 @@ namespace echo
             return;
         }
 
-        const int centerX = int(std::floor(px / ZoneSize));
-        const int centerY = int(std::floor(py / ZoneSize));
-        const double offsetsX[] = {3.0, 4.0, 5.0, 6.0};
-        const double offsetsY[] = {1.5, -1.0, 2.0, 4.0};
+        const int centerX = int(std::floor(px / CombatZoneSize));
+        const int centerY = int(std::floor(py / CombatZoneSize));
+        const double offsetsX[] = {3.0, 4.0, 5.0, BossHomeOffsetX};
+        const double offsetsY[] = {1.5, -1.0, 2.0, BossHomeOffsetY};
         const float normalScale = MonsterHealthScale(false);
         const float bossScale = MonsterHealthScale(true);
 
@@ -204,8 +203,8 @@ namespace echo
                 bool validHomes = true;
                 for (int slot = 0; slot < 4; ++slot)
                 {
-                    if (std::abs(zx * ZoneSize + offsetsX[slot]) >= 1.0e7
-                        || std::abs(zy * ZoneSize + offsetsY[slot]) >= 1.0e7)
+                    if (std::abs(zx * CombatZoneSize + offsetsX[slot]) >= 1.0e7
+                        || std::abs(zy * CombatZoneSize + offsetsY[slot]) >= 1.0e7)
                     {
                         validHomes = false;
                     }
@@ -225,8 +224,8 @@ namespace echo
                     monster.kind = slot;
                     monster.level = ZoneLevel(zx, zy);
                     monster.boss = slot == 3;
-                    monster.homeX = zx * ZoneSize + offsetsX[slot];
-                    monster.homeY = zy * ZoneSize + offsetsY[slot];
+                    monster.homeX = zx * CombatZoneSize + offsetsX[slot];
+                    monster.homeY = zy * CombatZoneSize + offsetsY[slot];
                     monster.x = monster.homeX;
                     monster.y = monster.homeY;
                     monster.maxHealth =
@@ -611,7 +610,7 @@ namespace echo
                 dirty = true;
                 if (monster.telegraph <= 0.0f)
                 {
-                    if (distance < 3.0)
+                    if (distance < BossPulseRadius)
                     {
                         hurtPlayer(18.0f + 3.0f * (monster.level - 1));
                     }

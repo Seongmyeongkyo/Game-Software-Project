@@ -51,8 +51,6 @@ namespace prototype
         void QuestNpc(const echo::QuestAnchor& anchor);
         void QuestObject(const echo::QuestAnchor& anchor);
         void Lamp(double x, double y);
-        void Tree(double x, double y, uint32_t seed);
-        void Crystal(double x, double y, float height = 65);
         void Portal(double x, double y);
         void Cafe(double x, double y);
         void Planter(double x, double y);

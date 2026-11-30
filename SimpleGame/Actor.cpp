@@ -189,10 +189,9 @@ namespace prototype
     double Actor::SortDepth() const
     {
         const auto position = WorldPosition();
-        return m_SortOrder
-               + ((m_Layer == ActorLayer::World || m_Layer == ActorLayer::Ground)
-                      ? position.x + position.y
-                      : 0.0);
+        const bool followsGround = m_Layer == ActorLayer::World || m_Layer == ActorLayer::Ground
+                                   || m_Layer == ActorLayer::Scenery;
+        return m_SortOrder + (followsGround ? position.x + position.y : 0.0);
     }
 
     void Actor::SetCollider(double halfWidth, double halfDepth, double clearance)

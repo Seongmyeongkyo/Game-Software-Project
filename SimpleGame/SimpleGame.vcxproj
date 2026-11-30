@@ -189,6 +189,7 @@
     <ClInclude Include="CityLevel.h" />
     <ClInclude Include="CityTraffic.h" />
     <ClInclude Include="CityArchitecture.h" />
+    <ClInclude Include="LumiaScenery.h" />
     <ClInclude Include="LumiaLevel.h" />
     <ClInclude Include="LevelManager.h" />
     <ClInclude Include="Dialogue.h" />
@@ -218,6 +219,7 @@
     <ClCompile Include="CityLevel.cpp" />
     <ClCompile Include="CityTraffic.cpp" />
     <ClCompile Include="CityArchitecture.cpp" />
+    <ClCompile Include="LumiaScenery.cpp" />
     <ClCompile Include="LumiaLevel.cpp" />
     <ClCompile Include="LevelManager.cpp" />
     <ClCompile Include="Dialogue.cpp" />
