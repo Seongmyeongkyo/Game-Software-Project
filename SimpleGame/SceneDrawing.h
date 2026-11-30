@@ -65,6 +65,7 @@ namespace prototype
         void AmbientParticle(int index);
         void Sea(double x, double y);
         void Minimap();
+        void AreaMap();
         void QuestText(float x,
                        float y,
                        const std::wstring& text,

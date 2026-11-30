@@ -11,84 +11,6 @@ namespace prototype
 {
     using namespace layout;
 
-    void SceneDrawing::Minimap()
-    {
-        float x = 1164;
-        float y = 653;
-        Panel(x, y, 244, 153);
-        Label(x + 17, y + 13, L"주변의 흔적", 13, C(0xAFC2D0), 600);
-        for (int i = -3; i <= 3; ++i)
-        {
-            for (int j = -3; j <= 3; ++j)
-            {
-                float px = x + 122 + (i - j) * 13;
-                float py = y + 88 + (i + j) * 6;
-                int wx = int(std::floor(game->x)) + i;
-                int wy = int(std::floor(game->y)) + j;
-                const bool road = game->realm == 0 ? CityRoadTile(wx, wy) : RoadGridTile(wx, wy);
-                const bool lot = game->realm == 0 && CityLotTile(wx, wy);
-                Poly({Vec2(px, py - 5), Vec2(px + 11, py), Vec2(px, py + 5), Vec2(px - 11, py)},
-                     C(road ? 0x355267 : (lot ? 0x3B4B60 : 0x223B4C)));
-            }
-        }
-        auto marker = [&](double wx, double wy, Color c)
-        {
-            double dx = wx - game->x;
-            double dy = wy - game->y;
-            if (std::abs(dx) > 3.2 || std::abs(dy) > 3.2)
-            {
-                return;
-            }
-            draw->Circle(float(x + 122 + (dx - dy) * 13), float(y + 88 + (dx + dy) * 6), 3, c);
-        };
-        for (const Actor* actor : graph->Actors())
-        {
-            if (!actor->IsVisible())
-            {
-                continue;
-            }
-            const auto p = actor->WorldPosition();
-            const auto& interaction = actor->Interaction();
-            if (interaction.kind == InteractionKind::Portal)
-            {
-                marker(p.x, p.y, C(0xC9B4E2));
-            }
-            else if (interaction.kind == InteractionKind::Quest)
-            {
-                const auto target = static_cast<echo::QuestTarget>(interaction.target);
-                marker(p.x,
-                       p.y,
-                       game->quests.Tracked().target == target ? C(0xF0D18B) : QuestColor(target));
-            }
-            else if (interaction.kind == InteractionKind::Echo)
-            {
-                marker(p.x, p.y, C(0x9AEAD8));
-            }
-            else if (interaction.kind == InteractionKind::Resident)
-            {
-                const auto* npc = game->residents.Find(interaction.entityId);
-                marker(p.x,
-                       p.y,
-                       C(npc && npc->job == echo::NpcJob::Merchant ? 0xF0BD79 : 0x9DCDAB));
-            }
-            else if (interaction.kind == InteractionKind::Discovery
-                     && game->HasDiscovery(game->realm, interaction.cellX, interaction.cellY))
-            {
-                marker(p.x, p.y, C(0xF1D093));
-            }
-            else if (const auto* monster = dynamic_cast<const MonsterActor*>(actor))
-            {
-                marker(p.x, p.y, C(monster->Data().boss ? 0xE99EB7 : 0xCF997A));
-            }
-            else if (dynamic_cast<const LootActor*>(actor))
-            {
-                marker(p.x, p.y, C(0xE9D38E));
-            }
-        }
-        draw->Circle(x + 122, y + 88, 4, C(0x9AEAD8));
-        Label(x + 17, y + 126, L"미지의 구역은 계속 이어집니다", 11, C(0x718C9D));
-    }
-
     void SceneDrawing::QuestText(float x,
                                  float y,
                                  const std::wstring& text,
@@ -316,7 +238,7 @@ namespace prototype
               14,
               accent,
               600);
-        Label(1182, 64, L"[K] 퀘스트  [J] 기록  [F1] 도움말", 10, C(0x8CA1B5));
+        Label(1182, 64, L"[M] 지도  [K] 퀘스트  [J] 기록  [F1] 도움말", 10, C(0x8CA1B5));
         Panel(32, 673, 250, 133);
         Label(50, 688, L"내가 남기는 것", 13, C(0xB7C7D1), 600);
         Label(50, 716, game->ProfileName(), 18, accent, 600);
@@ -386,7 +308,7 @@ namespace prototype
         Label(1178, 839, coords.str(), 16, C(0xA8B9C5));
         Label(1178, 864, L"[F5] 저장   [ESC] 닫기", 11, C(0x718B9C));
         if (!game->message.empty() && !view->dialogueOpen && !view->journalOpen && !view->helpOpen
-            && !view->questsOpen && !view->shopNpc)
+            && !view->questsOpen && !view->mapOpen && !view->shopNpc)
         {
             Panel(350, 741, 775, 51, .94f);
             Label(370, 755, game->message, 13, C(0xCCDFDD));
@@ -489,7 +411,7 @@ namespace prototype
               C(0xAEC7CE));
         Label(420,
               490,
-              view->helpOpen ? L"B 방송   K 퀘스트   J 기록   4 / 5 / 6 공명 강화"
+              view->helpOpen ? L"M 지역 지도   B 방송   K 퀘스트   J 기록   4 / 5 / 6 공명 강화"
                              : L"“네가 가고 싶은 곳부터 가자.”",
               16,
               C(0xAEC7CE));

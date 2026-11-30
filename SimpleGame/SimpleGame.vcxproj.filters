@@ -72,6 +72,9 @@
     <ClInclude Include="SceneDrawing.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="AreaMap.h">
+        <Filter>헤더 파일</Filter>
+    </ClInclude>
     <ClInclude Include="WorldActors.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -145,6 +148,9 @@
     </ClCompile>
     <ClCompile Include="HudDrawing.cpp">
       <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="AreaMap.cpp">
+        <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="WorldActors.cpp">
       <Filter>소스 파일</Filter>

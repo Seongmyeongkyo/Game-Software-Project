@@ -38,6 +38,7 @@ namespace prototype
         ui.Spawn<ScreenActor>("combat", ScreenElement::CombatHud, 30);
         ui.Spawn<ScreenActor>("death-flash", ScreenElement::DeathFlash, 40);
         ui.Spawn<ScreenActor>("quests", ScreenElement::QuestJournal, 50);
+        ui.Spawn<ScreenActor>("area-map", ScreenElement::AreaMap, 55);
         ui.Spawn<ScreenActor>("dialogue", ScreenElement::Dialogue, 60);
         ui.Spawn<ScreenActor>("journal", ScreenElement::Journal, 70);
         ui.Spawn<ScreenActor>("trade", ScreenElement::Shop, 80);

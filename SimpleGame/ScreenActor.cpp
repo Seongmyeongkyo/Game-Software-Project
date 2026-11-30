@@ -20,12 +20,17 @@ namespace prototype
         switch (m_Element)
         {
         case ScreenElement::Hud:
-        case ScreenElement::Minimap:
             SetContentVisible(!cinematic);
+            break;
+        case ScreenElement::Minimap:
+            SetContentVisible(!cinematic && !view.mapOpen);
+            break;
+        case ScreenElement::AreaMap:
+            SetContentVisible(!cinematic && view.mapOpen);
             break;
         case ScreenElement::QuestTracker:
             SetContentVisible(!view.dialogueOpen && !view.journalOpen && !view.helpOpen
-                              && !view.questsOpen && !view.shopNpc);
+                              && !view.questsOpen && !view.mapOpen && !view.shopNpc);
             break;
         case ScreenElement::CombatHud:
             SetContentVisible(!cinematic && context.state.realm == 1);
@@ -62,6 +67,9 @@ namespace prototype
             break;
         case ScreenElement::Minimap:
             drawing.Minimap();
+            break;
+        case ScreenElement::AreaMap:
+            drawing.AreaMap();
             break;
         case ScreenElement::CombatHud:
             combat_visuals::DrawHud(context.renderer,

@@ -1,0 +1,472 @@
+#include "stdafx.h"
+#include "AreaMap.h"
+#include "SceneDrawing.h"
+#include "SceneGraph.h"
+#include "WorldActors.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace prototype
+{
+    namespace
+    {
+        using namespace layout;
+        constexpr int MinimapRange = 12;
+        constexpr int AreaMapRange = 24;
+        constexpr size_t VisibleRows = 7;
+
+        bool InRange(const echo::GameState& game, double x, double y, double range)
+        {
+            return std::abs(x - game.x) <= range && std::abs(y - game.y) <= range;
+        }
+
+        struct MapProjection
+        {
+            const echo::GameState& game;
+            int range;
+            Vec2 center;
+            float width;
+            float height;
+
+            Vec2 Project(double x, double y) const
+            {
+                const double dx = (x - game.x) / (2 * range);
+                const double dy = (y - game.y) / (2 * range);
+                return {center.x + float(dx - dy) * width, center.y + float(dx + dy) * height};
+            }
+        };
+
+        struct Contact
+        {
+            double x;
+            double y;
+            const echo::QuestAnchor* story = nullptr;
+            const echo::Npc* resident = nullptr;
+            const echo::Monster* monster = nullptr;
+        };
+
+        std::vector<Contact> CollectContacts(const echo::GameState& game,
+                                             int range,
+                                             bool monsters,
+                                             const SceneGraph* streamed = nullptr)
+        {
+            std::vector<Contact> contacts;
+            if (!monsters)
+            {
+                for (const auto& anchor : echo::QuestAnchors())
+                {
+                    if (anchor.npc && anchor.realm == game.realm
+                        && InRange(game, anchor.x, anchor.y, range))
+                    {
+                        contacts.push_back({anchor.x, anchor.y, &anchor});
+                    }
+                }
+                if (game.realm == 1)
+                {
+                    for (const auto& npc : game.residents.Nearby())
+                    {
+                        if (InRange(game, npc.x, npc.y, range))
+                        {
+                            contacts.push_back({npc.x, npc.y, nullptr, &npc});
+                        }
+                    }
+                }
+                return contacts;
+            }
+
+            if (game.realm == 1)
+            {
+                auto addMonster = [&](const echo::Monster& monster)
+                {
+                    if (monster.health > 0 && InRange(game, monster.x, monster.y, range))
+                    {
+                        contacts.push_back({monster.x, monster.y, nullptr, nullptr, &monster});
+                    }
+                };
+                // The minimap fits inside the streamed actor radius. Only the large map
+                // needs the saved monster records beyond the current scene.
+                if (streamed)
+                {
+                    if (const auto* group = streamed->Find("monsters"))
+                    {
+                        for (const auto& actor : group->Children())
+                        {
+                            if (const auto* monster =
+                                    dynamic_cast<const MonsterActor*>(actor.get());
+                                monster && monster->IsVisible())
+                            {
+                                addMonster(monster->Data());
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    for (const auto& monster : game.combat.monsters)
+                    {
+                        addMonster(monster);
+                    }
+                }
+            }
+            return contacts;
+        }
+
+        enum class Symbol
+        {
+            Npc,
+            Shop,
+            Monster,
+            Boss
+        };
+
+        constexpr std::array<unsigned, 4> SymbolColors = {0x9DDEBE, 0xF2CB86, 0xF2A081, 0xF2A8D2};
+
+        void DrawSymbol(Renderer& draw, Vec2 p, Symbol type, float size, unsigned color)
+        {
+            switch (type)
+            {
+            case Symbol::Npc:
+                draw.Circle(p.x, p.y, size, C(color));
+                break;
+            case Symbol::Shop:
+                draw.Rect(p.x - size, p.y - size, size * 2, size * 2, C(color));
+                break;
+            case Symbol::Monster:
+                draw.Polygon(
+                    {{p.x, p.y - size}, {p.x + size, p.y}, {p.x, p.y + size}, {p.x - size, p.y}},
+                    C(color));
+                break;
+            case Symbol::Boss:
+                draw.Polygon(
+                    {{p.x, p.y - size}, {p.x + size, p.y + size}, {p.x - size, p.y + size}},
+                    C(color));
+                break;
+            }
+        }
+
+        Symbol ContactSymbol(const Contact& contact)
+        {
+            if (contact.monster)
+            {
+                return contact.monster->boss ? Symbol::Boss : Symbol::Monster;
+            }
+            return contact.resident && contact.resident->job == echo::NpcJob::Merchant
+                       ? Symbol::Shop
+                       : Symbol::Npc;
+        }
+
+        unsigned ContactColor(const Contact& contact, Symbol symbol)
+        {
+            if (contact.resident && (contact.resident->defeated || contact.resident->hostile))
+            {
+                return contact.resident->defeated ? 0x94A5B8 : 0xF5879F;
+            }
+            return SymbolColors[static_cast<size_t>(symbol)];
+        }
+
+        void DrawContact(Renderer& draw,
+                         const MapProjection& map,
+                         const Contact& contact,
+                         float size)
+        {
+            const Symbol symbol = ContactSymbol(contact);
+            if (symbol == Symbol::Boss)
+            {
+                size += 1.5f;
+            }
+            DrawSymbol(draw,
+                       map.Project(contact.x, contact.y),
+                       symbol,
+                       size,
+                       ContactColor(contact, symbol));
+        }
+
+        void DrawLegend(Renderer& draw, float x, float y)
+        {
+            constexpr const wchar_t* labels[] = {L"NPC", L"상점", L"몬스터", L"보스"};
+            for (size_t i = 0; i < SymbolColors.size(); ++i)
+            {
+                DrawSymbol(draw, {x, y + 8}, static_cast<Symbol>(i), 3.5f, SymbolColors[i]);
+                draw.Text(x + 9, y, labels[i], 11, C(0xB7CCD7));
+                x += i == 2 ? 65 : 47;
+            }
+        }
+
+        void DrawTerrain(Renderer& draw, const MapProjection& map)
+        {
+            const double left = map.game.x - map.range;
+            const double right = map.game.x + map.range;
+            const double top = map.game.y - map.range;
+            const double bottom = map.game.y + map.range;
+            draw.Polygon({map.Project(left, top),
+                          map.Project(right, top),
+                          map.Project(right, bottom),
+                          map.Project(left, bottom)},
+                         C(0x192D3D));
+
+            auto roads = [&](double low, double high, double start, double end, bool constantX)
+            {
+                for (int road = int(std::ceil(low / RoadSpacing)) * RoadSpacing; road <= high;
+                     road += RoadSpacing)
+                {
+                    auto segment = [&](double first, double last)
+                    {
+                        if (last > first)
+                        {
+                            const auto a =
+                                constantX ? map.Project(road, first) : map.Project(first, road);
+                            const auto b =
+                                constantX ? map.Project(road, last) : map.Project(last, road);
+                            draw.Line(a, b, map.range == MinimapRange ? 1.f : 2.f, C(0x38566D));
+                        }
+                    };
+                    if (map.game.realm == 0 && road == 0)
+                    {
+                        segment(start, std::min(end, -2.5));
+                        segment(std::max(start, 2.5), end);
+                    }
+                    else
+                    {
+                        segment(start, end);
+                    }
+                }
+            };
+            roads(left, right, top, bottom, true);
+            roads(top, bottom, left, right, false);
+        }
+
+        void DrawWaypoints(Renderer& draw, const MapProjection& map, const SceneGraph& graph)
+        {
+            const auto tracked = map.game.quests.Tracked().target;
+            auto plot = [&](double x, double y, unsigned color)
+            {
+                if (InRange(map.game, x, y, map.range))
+                {
+                    const auto p = map.Project(x, y);
+                    draw.Circle(p.x, p.y, 2.5f, C(color));
+                }
+            };
+            for (const auto& anchor : echo::QuestAnchors())
+            {
+                if (anchor.realm == map.game.realm
+                    && (anchor.target == tracked
+                        || (!anchor.npc && InRange(map.game, anchor.x, anchor.y, 3.2))))
+                {
+                    if (anchor.npc && InRange(map.game, anchor.x, anchor.y, map.range))
+                    {
+                        const auto p = map.Project(anchor.x, anchor.y);
+                        const float radius = map.range == MinimapRange ? 6.f : 8.f;
+                        draw.Ring(p, radius, radius, 1.5f, C(0xF0D18B));
+                    }
+                    else
+                    {
+                        plot(anchor.x, anchor.y, anchor.target == tracked ? 0xF0D18B : 0x9E9CB7);
+                    }
+                }
+            }
+            for (const char* group : {"landmarks", "discoveries", "drops", "echoes"})
+            {
+                const auto* parent = graph.Find(group);
+                if (!parent)
+                {
+                    continue;
+                }
+                for (const auto& actor : parent->Children())
+                {
+                    if (!actor->IsVisible())
+                    {
+                        continue;
+                    }
+                    const auto& interaction = actor->Interaction();
+                    const auto p = actor->WorldPosition();
+                    if (interaction.kind == InteractionKind::Portal)
+                    {
+                        plot(p.x, p.y, 0xC9B4E2);
+                    }
+                    else if (interaction.kind == InteractionKind::Echo)
+                    {
+                        plot(p.x, p.y, 0x9AEAD8);
+                    }
+                    else if (dynamic_cast<const LootActor*>(actor.get())
+                             || (interaction.kind == InteractionKind::Discovery
+                                 && map.game.HasDiscovery(map.game.realm,
+                                                          interaction.cellX,
+                                                          interaction.cellY)))
+                    {
+                        plot(p.x, p.y, 0xE9D38E);
+                    }
+                }
+            }
+        }
+
+        std::wstring Name(const Contact& contact)
+        {
+            if (contact.monster)
+            {
+                return echo::CombatWorld::MonsterName(contact.monster->kind);
+            }
+            return contact.resident ? contact.resident->name : contact.story->name;
+        }
+
+        std::wstring Detail(const Contact& contact)
+        {
+            if (const auto* monster = contact.monster)
+            {
+                return std::wstring(monster->boss ? L"보스" : L"일반") + L" Lv."
+                       + std::to_wstring(monster->level) + L"  ·  HP "
+                       + std::to_wstring(int(std::ceil(monster->health))) + L" / "
+                       + std::to_wstring(int(std::ceil(monster->maxHealth)))
+                       + (monster->telegraph > 0 ? L"  ·  공격 예고" : L"");
+            }
+            if (const auto* npc = contact.resident)
+            {
+                return std::wstring(echo::NpcWorld::JobName(npc->job)) + L"  ·  "
+                       + echo::NpcWorld::Activity(*npc);
+            }
+            return L"스토리 NPC";
+        }
+
+        double DistanceSquared(const echo::GameState& game, const Contact& contact)
+        {
+            const double dx = contact.x - game.x;
+            const double dy = contact.y - game.y;
+            return dx * dx + dy * dy;
+        }
+    } // namespace
+
+    void MoveAreaMapSelection(const echo::GameState& game, View& view, int direction)
+    {
+        const size_t count = CollectContacts(game, AreaMapRange, view.mapMonsters).size();
+        if (count == 0)
+        {
+            view.mapSelection = 0;
+            return;
+        }
+        const size_t current = std::min(view.mapSelection, count - 1);
+        view.mapSelection = direction < 0 ? (current + count - 1) % count : (current + 1) % count;
+    }
+
+    void SceneDrawing::Minimap()
+    {
+        const MapProjection map{*game, MinimapRange, {1286, 632}, 105, 61};
+        Panel(1164, 530, 244, 276);
+        Label(1181, 544, L"주변 지도", 14, C(0xDCE6E9), 600);
+        Label(1293, 545, L"[M] 지역 지도", 12, C(0xAFC2D0));
+        DrawTerrain(*draw, map);
+        DrawWaypoints(*draw, map, *graph);
+        const auto monsters = CollectContacts(*game, map.range, true, graph);
+        const auto npcs = CollectContacts(*game, map.range, false);
+        for (const auto& monster : monsters)
+        {
+            DrawContact(*draw, map, monster, 3.5f);
+        }
+        for (const auto& npc : npcs)
+        {
+            DrawContact(*draw, map, npc, 3.5f);
+        }
+        draw->Ring(map.center, 5, 5, 1.5f, C(0xE6FAF7));
+        Label(1181,
+              709,
+              L"NPC " + std::to_wstring(npcs.size()) + L"  ·  몬스터 "
+                  + std::to_wstring(monsters.size()),
+              13,
+              C(0xD8E4E8));
+        DrawLegend(*draw, 1186, 741);
+        Label(1181, 774, L"플레이어 중심 ±12칸", 11, C(0x9AB2C1));
+    }
+
+    void SceneDrawing::AreaMap()
+    {
+        const MapProjection map{*game, AreaMapRange, {515, 446}, 302, 174};
+        draw->Rect(0, 0, 1440, 900, C(0x020813, .64f));
+        Panel(166, 122, 1108, 650, .99f);
+        Label(196,
+              147,
+              game->realm == 1 ? L"루미아 지역 지도" : L"현실 도시 지역 지도",
+              26,
+              C(0xE4EEE9),
+              700);
+        Label(198, 194, L"플레이어 중심 좌우·상하 ±24칸", 14, C(0xAFC2D0));
+        Label(1108, 155, L"[M / ESC] 닫기", 14, C(0xAFC2D0));
+        DrawTerrain(*draw, map);
+        DrawWaypoints(*draw, map, *graph);
+        auto npcs = CollectContacts(*game, map.range, false);
+        auto monsters = CollectContacts(*game, map.range, true);
+        for (const auto& monster : monsters)
+        {
+            DrawContact(*draw, map, monster, 5);
+        }
+        for (const auto& npc : npcs)
+        {
+            DrawContact(*draw, map, npc, 5);
+        }
+        draw->Ring(map.center, 7, 7, 2, C(0xE6FAF7));
+        DrawLegend(*draw, 210, 665);
+
+        Panel(848, 206, 393, 511);
+        Label(867,
+              222,
+              L"[1] NPC " + std::to_wstring(npcs.size()),
+              15,
+              C(view->mapMonsters ? 0x8CA4B5 : 0xA7F2CB),
+              600);
+        Label(1039,
+              222,
+              L"[2] 몬스터 " + std::to_wstring(monsters.size()),
+              15,
+              C(view->mapMonsters ? 0xF2AE94 : 0x8CA4B5),
+              600);
+
+        auto& contacts = view->mapMonsters ? monsters : npcs;
+        if (contacts.empty())
+        {
+            Label(869, 272, L"이 범위에 표시할 개체가 없습니다.", 14, C(0xAFC2D0));
+            return;
+        }
+        std::stable_sort(contacts.begin(),
+                         contacts.end(),
+                         [&](const Contact& a, const Contact& b)
+                         {
+                             return DistanceSquared(*game, a) < DistanceSquared(*game, b);
+                         });
+        const size_t selected = std::min(view->mapSelection, contacts.size() - 1);
+        const auto& contact = contacts[selected];
+        const auto p = map.Project(contact.x, contact.y);
+        draw->Ring(p, 11, 11, 2, C(0xFFF1BF));
+        DrawContact(*draw, map, contact, 5);
+
+        const size_t first = (selected / VisibleRows) * VisibleRows;
+        const size_t end = std::min(first + VisibleRows, contacts.size());
+        for (size_t i = first; i < end; ++i)
+        {
+            const auto& item = contacts[i];
+            const float y = 258 + float(i - first) * 55;
+            if (i == selected)
+            {
+                draw->RoundedRect(861, y, 366, 51, 6, C(0x2D4655));
+            }
+            const auto symbol = ContactSymbol(item);
+            DrawSymbol(*draw, {879, y + 15}, symbol, 4, ContactColor(item, symbol));
+            Label(892, y + 4, Name(item), 15, C(0xDDE8EE), 600);
+            Label(877, y + 26, Detail(item), 12, C(0xACC3CF));
+            Label(1150,
+                  y + 5,
+                  std::to_wstring(int(std::round(std::sqrt(DistanceSquared(*game, item))))) + L"칸",
+                  13,
+                  C(0xE4D098));
+        }
+        Label(869,
+              656,
+              L"[↑ / ↓] 선택  ·  " + std::to_wstring(selected + 1) + L" / "
+                  + std::to_wstring(contacts.size()),
+              13,
+              C(0xCFDFE6));
+        Label(869,
+              680,
+              L"선택 위치  X " + std::to_wstring(std::lround(contact.x)) + L"  Y "
+                  + std::to_wstring(std::lround(contact.y)),
+              12,
+              C(0xAFC2D0));
+    }
+} // namespace prototype

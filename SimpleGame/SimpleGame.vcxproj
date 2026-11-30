@@ -172,6 +172,7 @@
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="PostProcess.h" />
     <ClInclude Include="NpcWorld.h" />
+    <ClInclude Include="AreaMap.h" />
     <ClInclude Include="GameState.h" />
     <ClInclude Include="Quests.h" />
     <ClInclude Include="Combat.h" />
@@ -208,6 +209,7 @@
     <ClCompile Include="SceneGraph.cpp" />
     <ClCompile Include="WorldDrawing.cpp" />
     <ClCompile Include="HudDrawing.cpp" />
+    <ClCompile Include="AreaMap.cpp" />
     <ClCompile Include="WorldActors.cpp" />
     <ClCompile Include="ScreenActor.cpp" />
     <ClCompile Include="Level.cpp" />

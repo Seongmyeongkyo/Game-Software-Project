@@ -25,6 +25,7 @@ but WITHOUT ANY WARRANTY.
 #include "Renderer.h"
 #include "GameState.h"
 #include "LevelManager.h"
+#include "AreaMap.h"
 #include "FrameProfiler.h"
 #include "LocalMonitor.h"
 #include <algorithm>
@@ -207,6 +208,10 @@ namespace
 
     const char* ProfileView()
     {
+        if (view.mapOpen)
+        {
+            return "map";
+        }
         if (view.shopNpc)
         {
             return "shop";
@@ -290,7 +295,7 @@ namespace
     bool PanelOpen()
     {
         return view.dialogueOpen || view.journalOpen || view.helpOpen || view.questsOpen
-               || view.shopNpc != 0;
+               || view.mapOpen || view.shopNpc != 0;
     }
 
     void CancelQuestScene()
@@ -806,6 +811,21 @@ namespace
         {
             return;
         }
+        if (view.mapOpen)
+        {
+            if (key == 'm' || key == 27)
+            {
+                view.mapOpen = false;
+                keys[key] = true;
+            }
+            else if (key == '1' || key == '2')
+            {
+                view.mapMonsters = key == '2';
+                view.mapSelection = 0;
+            }
+            glutPostRedisplay();
+            return;
+        }
         keys[key] = true;
         if (view.shopNpc)
         {
@@ -869,6 +889,16 @@ namespace
             if (!PanelOpen())
             {
                 SwitchRealmSafely();
+            }
+            break;
+        case 'm':
+            if (!PanelOpen())
+            {
+                ClearHeldInput();
+                keys[key] = true;
+                view.mapOpen = true;
+                view.mapMonsters = false;
+                view.mapSelection = 0;
             }
             break;
         case 'e':
@@ -1009,6 +1039,15 @@ namespace
     {
         if (captureMode || shuttingDown || !HasGameInputFocus())
         {
+            return;
+        }
+        if (view.mapOpen)
+        {
+            if (key == GLUT_KEY_UP || key == GLUT_KEY_DOWN)
+            {
+                prototype::MoveAreaMapSelection(*state, view, key == GLUT_KEY_UP ? -1 : 1);
+                glutPostRedisplay();
+            }
             return;
         }
         if (view.dialogueOpen && view.dialogue.CinematicActive())

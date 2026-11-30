@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include "GameState.h"
 #include "Dialogue.h"
 
@@ -21,6 +22,9 @@ namespace prototype
         bool helpOpen = false;
         bool questsOpen = false;
         int questTab = 0;
+        bool mapOpen = false;
+        bool mapMonsters = false;
+        size_t mapSelection = 0;
         bool guarding = false;
         uint64_t shopNpc = 0;
         narrative::DialogueState dialogue;

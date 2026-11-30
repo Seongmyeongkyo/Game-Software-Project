@@ -8,6 +8,7 @@ namespace prototype
         Hud,
         QuestTracker,
         Minimap,
+        AreaMap,
         CombatHud,
         DeathFlash,
         QuestJournal,
