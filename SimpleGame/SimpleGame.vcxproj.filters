@@ -24,6 +24,9 @@
     <ClInclude Include="targetver.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="LocalMonitor.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
     <ClInclude Include="FrameProfiler.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -98,6 +101,12 @@
     <ClCompile Include="SimpleGame.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="LocalMonitor.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="MonitorSnapshot.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
     <ClCompile Include="FrameProfiler.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
@@ -165,6 +174,9 @@
     </None>
     <None Include="Shaders\SolidRect.vs">
       <Filter>소스 파일\Shaders</Filter>
+    </None>
+    <None Include="Assets\Monitor\index.html">
+      <Filter>리소스 파일</Filter>
     </None>
     <None Include="Assets\Dialogue\*.png">
       <Filter>리소스 파일</Filter>

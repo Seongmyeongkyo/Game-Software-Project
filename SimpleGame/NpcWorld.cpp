@@ -145,6 +145,41 @@ namespace
         return id == 1 || (id >= FirstRegionalId && (id - FirstRegionalId) % 2 == 0);
     }
 
+    void BuildRoster(std::vector<Npc>& roster, int regionX, int regionY)
+    {
+        roster.clear();
+        roster.reserve(23);
+        constexpr const wchar_t* Names[] =
+            {L"이루", L"모아", L"시리", L"온유", L"서린", L"루엔", L"가람"};
+        for (int cy = std::max(-RegionLimit, regionY - 1); cy <= std::min(RegionLimit, regionY + 1);
+             ++cy)
+        {
+            for (int cx = std::max(-RegionLimit, regionX - 1);
+                 cx <= std::min(RegionLimit, regionX + 1);
+                 ++cx)
+            {
+                if (cx == 0 && cy == 0)
+                {
+                    roster.insert(roster.end(), std::begin(Starter), std::end(Starter));
+                    continue;
+                }
+                const uint64_t id = RegionalId(cx, cy, 0);
+                const uint64_t hash = uint32_t(cx) * 374761393u ^ uint32_t(cy) * 668265263u;
+                const auto job = static_cast<NpcJob>(1 + (hash >> 8) % 4);
+                roster.push_back({id,
+                                  NpcJob::Merchant,
+                                  Names[hash % std::size(Names)],
+                                  cx * RegionSize + 3,
+                                  cy * RegionSize - 2});
+                roster.push_back({id + 1,
+                                  job,
+                                  Names[(hash + 3) % std::size(Names)],
+                                  cx * RegionSize - 4,
+                                  cy * RegionSize + 3});
+            }
+        }
+    }
+
     void EvaluateSchedule(Npc& npc, double time)
     {
         const auto& job = Info(npc.job);
@@ -250,37 +285,8 @@ namespace echo
         m_RegionX = regionX;
         m_RegionY = regionY;
         m_RosterReady = true;
-        m_Nearby.clear();
-        m_Nearby.reserve(23);
-        constexpr const wchar_t* Names[] =
-            {L"이루", L"모아", L"시리", L"온유", L"서린", L"루엔", L"가람"};
-        for (int cy = std::max(-RegionLimit, regionY - 1); cy <= std::min(RegionLimit, regionY + 1);
-             ++cy)
-        {
-            for (int cx = std::max(-RegionLimit, regionX - 1);
-                 cx <= std::min(RegionLimit, regionX + 1);
-                 ++cx)
-            {
-                if (cx == 0 && cy == 0)
-                {
-                    m_Nearby.insert(m_Nearby.end(), std::begin(Starter), std::end(Starter));
-                    continue;
-                }
-                const uint64_t id = RegionalId(cx, cy, 0);
-                const uint64_t hash = uint32_t(cx) * 374761393u ^ uint32_t(cy) * 668265263u;
-                const auto job = static_cast<NpcJob>(1 + (hash >> 8) % 4);
-                m_Nearby.push_back({id,
-                                    NpcJob::Merchant,
-                                    Names[hash % std::size(Names)],
-                                    cx * RegionSize + 3,
-                                    cy * RegionSize - 2});
-                m_Nearby.push_back({id + 1,
-                                    job,
-                                    Names[(hash + 3) % std::size(Names)],
-                                    cx * RegionSize - 4,
-                                    cy * RegionSize + 3});
-            }
-        }
+        m_RegionVisited = true;
+        BuildRoster(m_Nearby, regionX, regionY);
         if (active.id)
         {
             if (Npc* retained = FindMutable(active.id))
@@ -335,21 +341,63 @@ namespace echo
             {
                 continue;
             }
-            const auto record = m_Records.find(npc.id);
-            npc.defeated = record != m_Records.end() && record->second.recoveryUntil > m_Time;
-            npc.maxHealth = Info(npc.job).health;
-            npc.health = npc.defeated ? 0 : npc.maxHealth;
-            npc.hostile = false;
-            const double paused = record == m_Records.end() ? 0 : record->second.pausedWork;
-            const double remaining = npc.defeated ? record->second.recoveryUntil - m_Time : 0;
-            EvaluateSchedule(npc, std::max(0.0, m_Time - paused + remaining));
-            if (npc.defeated)
+            EvaluateResident(npc);
+        }
+    }
+
+    void NpcWorld::EvaluateResident(Npc& npc) const
+    {
+        const auto record = m_Records.find(npc.id);
+        npc.defeated = record != m_Records.end() && record->second.recoveryUntil > m_Time;
+        npc.maxHealth = Info(npc.job).health;
+        npc.health = npc.defeated ? 0 : npc.maxHealth;
+        npc.hostile = false;
+        const double paused = record == m_Records.end() ? 0 : record->second.pausedWork;
+        const double remaining = npc.defeated ? record->second.recoveryUntil - m_Time : 0;
+        EvaluateSchedule(npc, std::max(0.0, m_Time - paused + remaining));
+        if (npc.defeated)
+        {
+            npc.x = record->second.defeatedX;
+            npc.y = record->second.defeatedY;
+            npc.moving = false;
+        }
+    }
+
+    std::vector<Npc> NpcWorld::MonitorRoster() const
+    {
+        auto roster = m_Nearby;
+        if (!m_RosterReady && m_RegionVisited)
+        {
+            BuildRoster(roster, m_RegionX, m_RegionY);
+        }
+        for (const auto& starter : Starter)
+        {
+            if (!std::any_of(roster.begin(),
+                             roster.end(),
+                             [&](const Npc& npc)
+                             {
+                                 return npc.id == starter.id;
+                             }))
             {
-                npc.x = record->second.defeatedX;
-                npc.y = record->second.defeatedY;
-                npc.moving = false;
+                roster.push_back(starter);
             }
         }
+        for (auto& npc : roster)
+        {
+            // Reuse the same evaluator for inactive residents. Leave the live
+            // duel snapshot intact so the monitor sees its actual HP and pose.
+            if (npc.id != m_EnemyId)
+            {
+                EvaluateResident(npc);
+            }
+        }
+        return roster;
+    }
+
+    double NpcWorld::RecoveryRemaining(uint64_t id) const
+    {
+        const auto record = m_Records.find(id);
+        return record == m_Records.end() ? 0 : std::max(0.0, record->second.recoveryUntil - m_Time);
     }
 
     bool NpcWorld::Challenge(uint64_t id, double playerX, double playerY, std::wstring& message)

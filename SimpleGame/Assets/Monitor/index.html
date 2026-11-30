@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>잔향의 법칙 · 월드 모니터</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0d171c; --panel: #15252c; --raised: #1c3038; --line: #314951;
+      --text: #edf4f2; --muted: #a6bdc0; --mint: #a8e9d3; --gold: #efd29a; --red: #ffb7b5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg);
+      color: var(--text); font: 15px/1.5 "Malgun Gothic", system-ui, sans-serif;
+    }
+    main { max-width: 1440px; margin: auto; padding: 36px clamp(16px,4vw,52px) 48px; }
+    header, .row, .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(25px,4vw,36px); letter-spacing: -.07em; }
+    h2 { font-size: 22px; letter-spacing: -.045em; }
+    h3 { font-size: 20px; }
+    .muted, small { color: var(--muted); }
+    .pill { display: inline-block; padding: 3px 9px; border: 1px solid var(--line);
+            border-radius: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .live, .working { color: var(--mint); border-color: #537b6b; }
+    .combat, .offline { color: var(--red); border-color: #845757; }
+    .moving, .recovering { color: var(--gold); border-color: #786446; }
+    .overview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-top: 26px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+    .active { border-color: #587e70; }
+    .metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 16px 0 13px; gap: 8px; }
+    .metric { background: var(--raised); padding: 9px 10px; border-radius: 7px; }
+    .metric b { display: block; margin-top: 4px; font: 700 25px/1.05 system-ui; font-variant-numeric: tabular-nums; }
+    .details { display: flex; flex-wrap: wrap; gap: 3px 13px; }
+    .player { margin-top: 14px; }
+    .player strong { color: var(--mint); }
+    section { margin-top: 30px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+    select, input {
+      background: var(--panel); color: var(--text); border: 1px solid var(--line);
+      border-radius: 7px; padding: 7px 10px; font: inherit;
+    }
+    input { min-width: 0; width: 200px; }
+    .table-wrap { margin-top: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; }
+    table { width: 100%; min-width: 825px; border-collapse: collapse; text-align: left; }
+    th, td { padding: 10px 13px; border-bottom: 1px solid var(--line); }
+    th { background: var(--raised); color: var(--muted); font-size: 13px; }
+    td { background: var(--panel); }
+    tbody tr:last-child td { border-bottom: 0; }
+    td:nth-child(1), td:nth-child(2), td:nth-child(3), td:nth-child(5), td:nth-child(6) { white-space: nowrap; }
+    .npc-job, .npc-goal, .inventory { display: block; margin-top: 2px; }
+    progress { display: block; width: 80px; height: 5px; margin-top: 5px; accent-color: var(--mint); }
+    a { color: var(--mint); }
+    footer { margin-top: 18px; }
+    @media(max-width: 680px) {
+      main { padding-top: 20px; }
+      .overview { grid-template-columns: 1fr; }
+      .section-head { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>월드 모니터</h1>
+        <p class="muted">잔향의 법칙</p>
+      </div>
+      <span id="connection" class="pill" role="status">연결 대기</span>
+    </header>
+    <div id="worlds" class="overview" aria-label="세계별 상태"></div>
+    <div id="player" class="card player" hidden></div>
+    <section aria-labelledby="roster">
+      <div class="section-head">
+        <div>
+          <h2 id="roster">NPC 상태</h2>
+          <small id="result-count"></small>
+        </div>
+        <div class="controls">
+          <select id="world-filter" aria-label="세계 필터">
+            <option value="all">모든 세계</option>
+            <option value="reality">현실 도시</option>
+            <option value="lumia">루미아</option>
+          </select>
+          <select id="state-filter" aria-label="NPC 상태 필터">
+            <option value="all">모든 상태</option>
+            <option value="working">작업</option>
+            <option value="moving">이동</option>
+            <option value="combat">교전</option>
+            <option value="recovering">복구</option>
+            <option value="stationed">대기</option>
+          </select>
+          <input type="search" id="search" aria-label="NPC 이름 또는 직업 검색" placeholder="이름 또는 직업">
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">세계</th><th scope="col">NPC</th><th scope="col">상태</th>
+            <th scope="col">활동과 목표</th><th scope="col">생명력 / 재고</th><th scope="col">위치 X, Y</th></tr></thead>
+          <tbody id="npcs"><tr><td colspan="6" class="muted">게임의 상태를 기다리는 중입니다.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <footer class="row">
+      <small id="updated">갱신 기록 없음</small>
+      <a href="/api/status" target="_blank" rel="noopener">JSON 응답 보기</a>
+    </footer>
+    <p class="muted"><small>몬스터 수는 이미 생성된 개체의 기록을 기준으로 합니다. NPC는 고정 인물과 현재 또는 마지막 루미아 주변 구역을 표시합니다. 유실체는 별도로 집계합니다.</small></p>
+  </main>
+  <script>
+    const byId = id => document.getElementById(id);
+    const statusNames = {working: '작업', moving: '이동', combat: '교전', recovering: '복구', stationed: '대기'};
+    const screens = {play: '플레이', shop: '상점', dialogue: '대화', cinematic: '컷신', quests: '퀘스트', help: '도움말', journal: '기록'};
+    const format = new Intl.NumberFormat('ko-KR', {maximumFractionDigits: 1});
+    let snapshot;
+
+    function node(tag, text, className) {
+      const element = document.createElement(tag);
+      if (text !== undefined) element.textContent = text;
+      if (className) element.className = className;
+      return element;
+    }
+
+    function renderWorlds(data) {
+      byId('worlds').replaceChildren(...data.worlds.map(world => {
+        const card = node('article', undefined, 'card' + (world.active ? ' active' : ''));
+        const title = node('div', undefined, 'row');
+        title.append(node('h3', world.name), node('span', world.active ? '플레이 중' : '플레이어 부재', 'pill' + (world.active ? ' live' : '')));
+        const metrics = node('div', undefined, 'metrics');
+        for (const [label, value] of [['NPC', world.counts.npcs],
+          ['생존 몬스터', world.counts.monsters_alive], ['발견', world.counts.discoveries]]) {
+          const metric = node('div', undefined, 'metric');
+          metric.append(node('small', label), node('b', format.format(value)));
+          metrics.append(metric);
+        }
+        const counts = world.counts;
+        const details = node('div', undefined, 'details');
+        for (const text of [`몬스터 기록 ${format.format(counts.monster_records)}`,
+          `근처 ${format.format(counts.monsters_nearby)}`, `생존 보스 ${format.format(counts.bosses_alive)}`,
+          `제압 ${format.format(counts.monsters_defeated)}`, `유실체 ${format.format(counts.echoes)}`,
+          `드랍 ${format.format(counts.loot_drops)}`]) {
+          details.append(node('small', text));
+        }
+        if (world.world_time_seconds !== null) {
+          details.append(node('small', `월드 시간 ${format.format(world.world_time_seconds)}초`));
+        }
+        card.append(title, metrics, details);
+        return card;
+      }));
+      const player = data.player;
+      const world = data.worlds.find(item => item.id === player.world_id);
+      const meta = `${world?.name ?? ''} · ${screens[data.screen] ?? data.screen} · 공명 Lv.${player.level}`;
+      const card = byId('player');
+      const title = node('div', undefined, 'row');
+      title.append(node('strong', meta), node('span', data.broadcasting ? '방송 중' : '방송 대기', 'pill'));
+      card.replaceChildren(title,
+        node('p', `좌표 ${format.format(player.x)}, ${format.format(player.y)} · 생명력 ${format.format(player.health)} / ${format.format(player.max_health)} · 사망 ${player.deaths}회`),
+        node('small', `${data.tracked_quest.title} · ${data.tracked_quest.objective}`));
+      card.hidden = false;
+    }
+
+    function renderNpcs() {
+      if (!snapshot) return;
+      const worldFilter = byId('world-filter').value;
+      const stateFilter = byId('state-filter').value;
+      const query = byId('search').value.trim().toLocaleLowerCase('ko-KR');
+      const rows = [];
+      for (const world of snapshot.worlds) {
+        if (worldFilter !== 'all' && world.id !== worldFilter) continue;
+        for (const npc of world.npcs) {
+          if (stateFilter !== 'all' && npc.status !== stateFilter) continue;
+          if (query && !`${npc.name} ${npc.job}`.toLocaleLowerCase('ko-KR').includes(query)) continue;
+          const row = node('tr');
+          const identity = node('td');
+          identity.append(node('strong', npc.name), node('small', npc.job, 'npc-job'));
+          const status = node('td');
+          status.append(node('span', statusNames[npc.status] ?? npc.status, 'pill ' + npc.status));
+          const work = node('td', npc.activity);
+          if (npc.goal) work.append(node('small', npc.goal, 'npc-goal'));
+          if (npc.status === 'working') {
+            const progress = node('progress');
+            progress.max = 1;
+            progress.value = npc.work_progress;
+            progress.setAttribute('aria-label', '작업 진행률');
+            work.append(progress);
+          }
+          if (npc.status === 'recovering') work.append(node('small', ` · ${Math.ceil(npc.recovery_seconds)}초 남음`));
+          const health = node('td', npc.health === null ? '—' : `${format.format(npc.health)} / ${format.format(npc.max_health)}`);
+          if (npc.stock) health.append(node('small', `키트 ${npc.stock.kits} · 공명핵 ${npc.stock.cores}`, 'inventory'));
+          row.append(node('td', world.name), identity, status, work, health, node('td', `${format.format(npc.x)}, ${format.format(npc.y)}`));
+          rows.push(row);
+        }
+      }
+      byId('result-count').textContent = `${rows.length}명 표시`;
+      if (rows.length === 0) {
+        const row = node('tr');
+        const empty = node('td', '조건에 맞는 NPC가 없습니다.', 'muted');
+        empty.colSpan = 6;
+        row.append(empty);
+        rows.push(row);
+      }
+      byId('npcs').replaceChildren(...rows);
+    }
+
+    for (const id of ['world-filter', 'state-filter', 'search']) {
+      byId(id).addEventListener('input', renderNpcs);
+    }
+    function connection(text, className) {
+      const target = byId('connection');
+      if (target.textContent !== text) target.textContent = text;
+      target.className = 'pill ' + className;
+    }
+    async function receive() {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      try {
+        const response = await fetch('/api/status', {cache: 'no-store', signal: controller.signal});
+        if (!response.ok) throw new Error('status');
+        const data = await response.json();
+        if (data.schema_version !== 1 || data.type !== 'world_status') throw new Error('schema');
+        if (Date.now() - data.timestamp_ms > 5000) throw new Error('stale');
+        snapshot = data;
+        renderWorlds(data);
+        renderNpcs();
+        byId('updated').textContent = `갱신 ${new Date(data.timestamp_ms).toLocaleTimeString('ko-KR')}`;
+        connection('실시간 연결', 'live');
+      } catch {
+        connection(snapshot ? '갱신 끊김 · 마지막 상태' : '게임 연결 대기', 'offline');
+      } finally {
+        clearTimeout(timer);
+        setTimeout(receive, 1000);
+      }
+    }
+    receive();
+  </script>
+</body>
+</html>

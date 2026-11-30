@@ -61,6 +61,8 @@ namespace echo
 
         void Update(double dt, bool inLumia, double playerX, double playerY);
         const std::vector<Npc>& Nearby() const;
+        std::vector<Npc> MonitorRoster() const;
+        double RecoveryRemaining(uint64_t id) const;
         const Npc* Find(uint64_t id) const;
         static const wchar_t* JobName(NpcJob job);
         static const wchar_t* Goal(NpcJob job);
@@ -105,6 +107,7 @@ namespace echo
 
         Npc* FindMutable(uint64_t id);
         void RefreshRoster(int regionX, int regionY);
+        void EvaluateResident(Npc& npc) const;
         uint64_t StockCycle() const;
 
         std::map<uint64_t, Record> m_Records;
@@ -114,6 +117,7 @@ namespace echo
         int m_RegionX = 0;
         int m_RegionY = 0;
         bool m_RosterReady = false;
+        bool m_RegionVisited = false;
         uint64_t m_EnemyId = 0;
         double m_ConflictStarted = 0;
         double m_AttackCooldown = 0;

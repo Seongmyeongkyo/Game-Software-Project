@@ -25,6 +25,7 @@ but WITHOUT ANY WARRANTY.
 #include "GameState.h"
 #include "LevelManager.h"
 #include "FrameProfiler.h"
+#include "LocalMonitor.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -42,6 +43,7 @@ namespace
     std::unique_ptr<echo::GameState> state;
     prototype::View view;
     FrameProfiler profiler;
+    LocalMonitor monitor;
     std::unique_ptr<prototype::LevelManager> levels;
     bool keys[256] = {};
     bool arrowLeft = false;
@@ -67,6 +69,7 @@ namespace
 
     void Cleanup()
     {
+        monitor.Stop();
         // Destroy GL resources while GLUT's context still exists.
         levels.reset();
         renderer.reset();
@@ -189,6 +192,19 @@ namespace
             return "help";
         }
         return "play";
+    }
+
+    void PublishMonitor()
+    {
+        using Clock = std::chrono::steady_clock;
+        static Clock::time_point last;
+        static uint64_t sequence = 0;
+        const auto now = Clock::now();
+        if (monitor.Port() && (sequence == 0 || now - last >= std::chrono::seconds(1)))
+        {
+            monitor.Publish(MakeMonitorSnapshot(*state, ProfileView(), ++sequence));
+            last = now;
+        }
     }
 
     void RenderScene()
@@ -1141,6 +1157,7 @@ namespace
         if (!captureMode)
         {
             levels->Update(dt, *state, view);
+            PublishMonitor();
         }
         glutPostRedisplay();
         glutTimerFunc(16, Timer, 0);
@@ -1259,6 +1276,16 @@ int main(int argc, char** argv)
     {
         EnsureWalkablePosition();
         profiler.Start(mesh::SourceName(renderer->MeshCacheSource()));
+        if (monitor.Start())
+        {
+            PublishMonitor();
+            std::cout << "[Monitor] http://127.0.0.1:" << monitor.Port() << "/ | JSON: /api/status"
+                      << std::endl;
+        }
+        else
+        {
+            std::cerr << "[Monitor] Local server could not start.\n";
+        }
     }
     view.cameraX = state->x;
     view.cameraY = state->y;

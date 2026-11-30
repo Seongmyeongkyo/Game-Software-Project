@@ -167,6 +167,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="FrameProfiler.h" />
+    <ClInclude Include="LocalMonitor.h" />
     <ClInclude Include="MeshCache.h" />
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="PostProcess.h" />
@@ -193,6 +194,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="FrameProfiler.cpp" />
+    <ClCompile Include="LocalMonitor.cpp" />
+    <ClCompile Include="MonitorSnapshot.cpp" />
     <ClCompile Include="MeshCache.cpp" />
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="PostProcess.cpp" />
@@ -224,6 +227,7 @@
     <None Include="Shaders\SolidRect.fs" />
     <None Include="Shaders\SolidRect.vs" />
     <None Include="Assets\Dialogue\*.png" />
+    <None Include="Assets\Monitor\index.html" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyPrototypeRuntimeLibraries" AfterTargets="Build">
@@ -236,6 +240,10 @@
     </ItemGroup>
     <Copy SourceFiles="@(DialogueAssets)" DestinationFolder="$(OutDir)Assets\Dialogue"
           SkipUnchangedFiles="true" Condition="'@(DialogueAssets)'!=''" />
+  </Target>
+  <Target Name="CopyMonitorDashboard" AfterTargets="Build">
+    <Copy SourceFiles="$(ProjectDir)Assets\Monitor\index.html"
+          DestinationFolder="$(OutDir)Assets\Monitor" SkipUnchangedFiles="true" />
   </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
