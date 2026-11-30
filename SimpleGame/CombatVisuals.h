@@ -9,7 +9,10 @@ namespace combat_visuals
                      const echo::Monster& monster,
                      Vec2 foot,
                      double time,
-                     bool targeted);
+                     bool targeted,
+                     double yaw,
+                     std::string_view clip,
+                     double animationTime);
 
     void DrawProjectile(Renderer& renderer,
                         const echo::Projectile& projectile,

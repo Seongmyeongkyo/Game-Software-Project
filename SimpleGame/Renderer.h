@@ -11,6 +11,7 @@
 #include <initializer_list>
 #include "PostProcess.h"
 #include "MeshCache.h"
+#include "BlenderAssets.h"
 #include "Dependencies/glew.h"
 
 struct Color
@@ -47,6 +48,17 @@ struct Vec2
           y(vertical)
     {
     }
+};
+
+struct ModelPose
+{
+    art::Point scale{1, 1, 1};
+    double yaw = 0;
+    std::string_view clip;
+    double seconds = 0;
+    float opacity = 1;
+    double rotorAngle = 0;
+    float ground = 0;
 };
 
 struct RenderStats
@@ -142,6 +154,14 @@ public:
     void Ellipse(float x, float y, float rx, float ry, unsigned segments, Color color);
     void Ring(Vec2 center, float rx, float ry, float thickness, Color color);
     void TerrainTile(Vec2 center, unsigned flags);
+    bool LoadModels(const std::filesystem::path& path, std::string& error);
+    const art::Library& Models() const;
+    bool DrawModel(const art::Model* model, Vec2 foot, const ModelPose& pose = {});
+    bool DrawFittedModel(const std::string& key,
+                         Vec2 foot,
+                         art::Point size,
+                         double yaw = 0,
+                         float opacity = 1);
     void Text(float x,
               float y,
               const std::wstring& text,
@@ -162,6 +182,17 @@ public:
 private:
     static constexpr unsigned TextureSlots = 16;
     static constexpr unsigned MaximumBatchVertices = 196608;
+
+    struct ModelFace
+    {
+        std::array<Vec2, 3> points;
+        Color color;
+    };
+
+    void ProjectModel(const art::Model& model,
+                      const ModelPose& pose,
+                      std::vector<ModelFace>& faces);
+    void SubmitModel(const std::vector<ModelFace>& faces, Vec2 foot, float opacity);
 
     struct Vertex
     {
@@ -240,6 +271,14 @@ private:
     std::unique_ptr<PostProcess> m_PostProcess;
     std::vector<Vertex> m_Vertices;
     std::vector<TerrainInstance> m_TerrainInstances;
+    art::Library m_Models;
+    std::vector<art::Point> m_ModelPositions;
+    std::vector<Vec2> m_ModelScreen;
+    std::vector<Color> m_ModelMaterials;
+    std::vector<std::pair<float, uint32_t>> m_ModelFaces;
+    std::vector<ModelFace> m_AnimatedModel;
+    std::map<std::tuple<const art::Model*, float, float, float, double>, std::vector<ModelFace>>
+        m_StaticModels;
     std::unique_ptr<mesh::Catalog> m_Meshes;
     mesh::Source m_MeshCacheSource = mesh::Source::GeneratedInMemory;
     std::map<std::tuple<std::wstring, int, int>, TextTexture> m_TextCache;

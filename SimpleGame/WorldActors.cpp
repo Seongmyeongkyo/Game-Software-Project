@@ -8,6 +8,49 @@ namespace prototype
 {
     using namespace layout;
 
+    ModelMotion::ModelMotion()
+        : m_Facing(3 * Pi / 4)
+    {
+    }
+
+    void ModelMotion::Update(double dt, ActorPosition position)
+    {
+        if (!m_Ready)
+        {
+            m_Previous = position;
+            m_Ready = true;
+        }
+        if (dt <= 0)
+        {
+            return;
+        }
+        const double dx = position.x - m_Previous.x;
+        const double dy = position.y - m_Previous.y;
+        const bool moving = std::hypot(dx, dy) > .0001;
+        if (moving)
+        {
+            m_Facing = std::atan2(dx, -dy);
+        }
+        m_Time = moving == m_Moving ? m_Time + dt : 0;
+        m_Moving = moving;
+        m_Previous = position;
+    }
+
+    double ModelMotion::Facing() const
+    {
+        return m_Facing;
+    }
+
+    double ModelMotion::Time() const
+    {
+        return m_Time;
+    }
+
+    const char* ModelMotion::Clip() const
+    {
+        return m_Moving ? "Run_InPlace" : "Idle";
+    }
+
     TerrainTileActor::TerrainTileActor(int realm, int cellX, int cellY)
         : Actor("tile", ActorLayer::Ground)
     {
@@ -87,6 +130,19 @@ namespace prototype
         const auto p = WorldPosition();
         switch (m_Kind)
         {
+        case DecorationKind::TaxiPad:
+            if (!context.renderer.DrawFittedModel("world:CITY_air_taxi_pad",
+                                                  drawing.Iso(p.x, p.y),
+                                                  {1.7f, 1.7f, .16f}))
+            {
+                drawing.Ring(drawing.Iso(p.x, p.y).x,
+                             drawing.Iso(p.x, p.y).y,
+                             37,
+                             19,
+                             1,
+                             C(0x9CDACD, .55f));
+            }
+            break;
         case DecorationKind::Lamp:
             drawing.Lamp(p.x, p.y);
             break;
@@ -182,14 +238,31 @@ namespace prototype
             return;
         }
 
-        drawing.Character(position.x, position.y, coat, false);
         auto& renderer = context.renderer;
-        if (m_Npc.job == echo::NpcJob::Merchant)
+        const auto* model = renderer.Models().Find("resident:" + std::to_string(m_Npc.id));
+        if (!model)
+        {
+            constexpr const char* jobs[] = {"job:Merchant",
+                                            "job:Salvager",
+                                            "job:Surveyor",
+                                            "job:Guard",
+                                            "job:Restorer"};
+            model = renderer.Models().Find(jobs[static_cast<unsigned>(m_Npc.job)]);
+        }
+        const bool imported = renderer.DrawModel(
+            model,
+            foot,
+            {{.86f, .86f, .86f}, m_Motion.Facing(), m_Motion.Clip(), m_Motion.Time()});
+        if (!imported)
+        {
+            drawing.Character(position.x, position.y, coat, false);
+        }
+        if (!imported && m_Npc.job == echo::NpcJob::Merchant)
         {
             renderer.RoundedRect(foot.x + 12, foot.y - 19, 15, 12, 2, C(0x66514D));
             renderer.Rect(foot.x + 18, foot.y - 16, 3, 5, coat);
         }
-        else if (m_Npc.job == echo::NpcJob::Guard)
+        else if (!imported && m_Npc.job == echo::NpcJob::Guard)
         {
             drawing.Poly({{foot.x + 11, foot.y - 29},
                           {foot.x + 26, foot.y - 29},
@@ -198,17 +271,17 @@ namespace prototype
                           {foot.x + 13, foot.y - 14}},
                          coat);
         }
-        else if (m_Npc.job == echo::NpcJob::Surveyor)
+        else if (!imported && m_Npc.job == echo::NpcJob::Surveyor)
         {
             renderer.Line({foot.x + 16, foot.y - 4}, {foot.x + 22, foot.y - 38}, 3, coat);
             renderer.Circle(foot.x + 22, foot.y - 39, 4, coat.Emissive(.6f));
         }
-        else if (m_Npc.job == echo::NpcJob::Salvager)
+        else if (!imported && m_Npc.job == echo::NpcJob::Salvager)
         {
             renderer.RoundedRect(foot.x - 20, foot.y - 34, 10, 17, 3, C(0x356458));
             renderer.Circle(foot.x - 19, foot.y - 19, 3, coat.Emissive(.45f));
         }
-        else
+        else if (!imported)
         {
             renderer.RoundedRect(foot.x + 11, foot.y - 29, 13, 16, 2, C(0x573E57));
             renderer.Rect(foot.x + 13, foot.y - 26, 9, 6, coat.Emissive(.45f));
@@ -246,6 +319,11 @@ namespace prototype
         }
     }
 
+    void ResidentActor::Update(double dt, const SceneContext&)
+    {
+        m_Motion.Update(dt, WorldPosition());
+    }
+
     DiscoveryActor::DiscoveryActor(int cellX, int cellY)
         : Actor("record-" + std::to_string(cellX) + "_" + std::to_string(cellY)),
           m_CellX(cellX),
@@ -272,15 +350,31 @@ namespace prototype
     {
     }
 
-    void PlayerActor::Update(double, const SceneContext& context)
+    void PlayerActor::Update(double dt, const SceneContext& context)
     {
         SetPosition(context.state.x, context.state.y);
+        m_Motion.Update(dt, WorldPosition());
     }
 
     void PlayerActor::Draw(RenderContext& context) const
     {
         const auto p = WorldPosition();
-        SceneDrawing(context).Character(p.x, p.y, C(0xD78376), true);
+        SceneDrawing drawing(context);
+        const auto foot = drawing.Iso(p.x, p.y);
+        const auto* model = context.renderer.Models().Find("player:default");
+        if (model)
+        {
+            drawing.Ellipse(foot.x, foot.y + 3, 15, 6, C(0x020A14, .5f));
+            drawing.Ring(foot.x, foot.y + 3, 19, 8, 2, C(0x83F3DE, .7f).Emissive(.65f));
+            context.renderer.DrawModel(
+                model,
+                foot,
+                {{.86f, .86f, .86f}, m_Motion.Facing(), m_Motion.Clip(), m_Motion.Time()});
+        }
+        else
+        {
+            drawing.Character(p.x, p.y, C(0xD78376), true);
+        }
     }
 
     AttackRangeActor::AttackRangeActor()
@@ -332,6 +426,11 @@ namespace prototype
         return m_Monster;
     }
 
+    void MonsterActor::Update(double dt, const SceneContext&)
+    {
+        m_Motion.Update(dt, WorldPosition());
+    }
+
     void MonsterActor::Draw(RenderContext& context) const
     {
         const auto p = WorldPosition();
@@ -339,7 +438,10 @@ namespace prototype
                                     m_Monster,
                                     SceneDrawing(context).Iso(p.x, p.y),
                                     context.view.time,
-                                    m_Monster.id == context.state.combat.targetId);
+                                    m_Monster.id == context.state.combat.targetId,
+                                    m_Motion.Facing(),
+                                    m_Motion.Clip(),
+                                    m_Motion.Time());
     }
 
     TelegraphActor::TelegraphActor(const MonsterActor& monster)
@@ -385,7 +487,13 @@ namespace prototype
         const auto position = WorldPosition();
         const auto p = drawing.Iso(position.x, position.y);
         const Color color = m_Life.protection >= m_Life.aggression ? C(0x86DDD0) : C(0xDAA1B0);
-        drawing.Character(position.x, position.y, color, false, true, m_Life.id);
+        if (!context.renderer.DrawModel(
+                context.renderer.Models().Find("archetype:EchoLife"),
+                p,
+                {{.83f, .83f, .83f}, 3 * Pi / 4, "Idle", context.view.time + m_Life.id, .67f}))
+        {
+            drawing.Character(position.x, position.y, color, false, true, m_Life.id);
+        }
         drawing.Label(p.x - 27, p.y - 91, L"유실체 " + std::to_wstring(m_Life.id), 13, color);
         if (context.state.quests.Tracked().target == echo::QuestTarget::Echo)
         {
@@ -458,7 +566,7 @@ namespace prototype
         SetScreenSpace(kind == EnvironmentKind::Backdrop || kind == EnvironmentKind::Particle);
         if (kind == EnvironmentKind::Arena)
         {
-            SetSortOrder(20);
+            SetSortOrder(-5);
         }
     }
 

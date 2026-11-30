@@ -419,22 +419,42 @@ namespace prototype
 
     CityBuilding::CityBuilding(int cellX, int cellY)
         : Actor("building"),
-          m_Seed(Hash(cellX, cellY, 103))
+          m_Seed(Hash(cellX, cellY, 103)),
+          m_ModelKey(nullptr),
+          m_RoofHeight(0)
     {
         SetCollider(BuildingWidth * .5, BuildingDepth * .5, PlayerClearance);
         const auto type = static_cast<BuildingStyle>(m_Seed % Designs.size());
         const auto& design = Designs[static_cast<size_t>(type)];
+        constexpr const char* keys[] = {"world:GardenTerraces",
+                                        "world:GlassTower",
+                                        "world:MediaBuilding",
+                                        "world:UtilityTower"};
+        m_ModelKey = keys[static_cast<size_t>(type)];
+        m_RoofHeight = design.RoofHeight();
+        if (cellX == -4 && cellY == -8)
+        {
+            m_ModelKey = "world:Mion";
+        }
+        else if (cellX == -8 && cellY == 4)
+        {
+            m_ModelKey = "world:Yunseo";
+        }
+        else if (cellX == 4 && cellY == 8)
+        {
+            m_ModelKey = "world:Ihyeon";
+        }
         const double phase = (m_Seed % 256) / 28.;
         if (type == BuildingStyle::MediaBuilding)
         {
             Spawn<BuildingProjection>(ProjectionKind::Media,
-                                      design.RoofHeight(),
+                                      m_RoofHeight,
                                       phase,
                                       (m_Seed >> 9) % 3);
         }
         else if (type == BuildingStyle::UtilityTower)
         {
-            Spawn<BuildingProjection>(ProjectionKind::AirQuality, design.RoofHeight(), phase);
+            Spawn<BuildingProjection>(ProjectionKind::AirQuality, m_RoofHeight, phase);
         }
     }
 
@@ -451,6 +471,14 @@ namespace prototype
         const auto p = WorldPosition();
         SceneDrawing drawing(context);
         auto& renderer = context.renderer;
+        if (renderer.DrawFittedModel(
+                m_ModelKey,
+                drawing.Iso(p.x, p.y),
+                {float(BuildingWidth), float(BuildingDepth), m_RoofHeight / 48.f},
+                Pi))
+        {
+            return;
+        }
         float base = 0;
         for (size_t i = 0; i < design.tiers.size(); ++i)
         {

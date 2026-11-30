@@ -75,6 +75,13 @@
     <IntDir>$(ProjectDir)$(Platform)\$(Configuration)\</IntDir>
     <PrototypeRuntimeDirectory>$(ProjectDir)..\$(Configuration)\</PrototypeRuntimeDirectory>
     <PrototypeRuntimeDirectory Condition="'$(Platform)'=='x64'">$(ProjectDir)..\x64\$(Configuration)\</PrototypeRuntimeDirectory>
+    <BlenderExe Condition="'$(BlenderExe)'=='' and Exists('$(ProgramW6432)\Blender Foundation\Blender 5.2\blender.exe')">$(ProgramW6432)\Blender Foundation\Blender 5.2\blender.exe</BlenderExe>
+    <BlenderExe Condition="'$(BlenderExe)'=='' and Exists('$(ProgramFiles)\Blender Foundation\Blender 5.2\blender.exe')">$(ProgramFiles)\Blender Foundation\Blender 5.2\blender.exe</BlenderExe>
+    <BlenderAssetDirectory>$(ProjectDir)..\Art\Echoes_LowPoly</BlenderAssetDirectory>
+    <BlenderCatalog>$(BlenderAssetDirectory)\Asset_Catalog.json</BlenderCatalog>
+    <BlenderSource>$(BlenderAssetDirectory)\Echoes_LowPoly.blend</BlenderSource>
+    <BlenderExporter>$(ProjectDir)..\Tools\ExportBlenderAssets.py</BlenderExporter>
+    <BlenderModelPack>$(OutDir)Assets\Models\EchoesModels.bin</BlenderModelPack>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
@@ -190,6 +197,7 @@
     <ClInclude Include="CityTraffic.h" />
     <ClInclude Include="CityArchitecture.h" />
     <ClInclude Include="LumiaScenery.h" />
+    <ClInclude Include="BlenderAssets.h" />
     <ClInclude Include="LumiaLevel.h" />
     <ClInclude Include="LevelManager.h" />
     <ClInclude Include="Dialogue.h" />
@@ -220,6 +228,8 @@
     <ClCompile Include="CityTraffic.cpp" />
     <ClCompile Include="CityArchitecture.cpp" />
     <ClCompile Include="LumiaScenery.cpp" />
+    <ClCompile Include="BlenderAssets.cpp" />
+    <ClCompile Include="ModelDrawing.cpp" />
     <ClCompile Include="LumiaLevel.cpp" />
     <ClCompile Include="LevelManager.cpp" />
     <ClCompile Include="Dialogue.cpp" />
@@ -252,6 +262,11 @@
   <Target Name="CopyMonitorDashboard" AfterTargets="Build">
     <Copy SourceFiles="$(ProjectDir)Assets\Monitor\index.html"
           DestinationFolder="$(OutDir)Assets\Monitor" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="ExportBlenderAssets" AfterTargets="Build"
+          Condition="'$(BlenderExe)'!='' and Exists('$(BlenderExe)') and Exists('$(BlenderCatalog)') and Exists('$(BlenderSource)')"
+          Inputs="$(BlenderCatalog);$(BlenderSource);$(BlenderExporter)" Outputs="$(BlenderModelPack)">
+    <Exec Command="&quot;$(BlenderExe)&quot; --disable-autoexec --background &quot;$(BlenderSource)&quot; --python-exit-code 1 --python &quot;$(BlenderExporter)&quot; -- --catalog &quot;$(BlenderCatalog)&quot; --output &quot;$(BlenderModelPack)&quot;" />
   </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

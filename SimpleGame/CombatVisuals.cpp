@@ -246,7 +246,10 @@ namespace combat_visuals
                      const echo::Monster& monster,
                      Vec2 foot,
                      double time,
-                     bool targeted)
+                     bool targeted,
+                     double yaw,
+                     std::string_view clip,
+                     double animationTime)
     {
         if (monster.health <= 0.0f)
         {
@@ -271,20 +274,24 @@ namespace combat_visuals
                  2.0f);
         }
 
-        switch (monster.kind)
+        const auto* model = renderer.Models().Find("monster-kind:" + std::to_string(monster.kind));
+        if (!renderer.DrawModel(model, foot, {{.9f, .9f, .9f}, yaw, clip, animationTime}))
         {
-        case 0:
-            NoiseFragment(renderer, foot, bob);
-            break;
-        case 1:
-            Sentinel(renderer, foot, bob);
-            break;
-        case 2:
-            BrokenMask(renderer, foot, bob);
-            break;
-        default:
-            Broadcaster(renderer, foot, bob, time);
-            break;
+            switch (monster.kind)
+            {
+            case 0:
+                NoiseFragment(renderer, foot, bob);
+                break;
+            case 1:
+                Sentinel(renderer, foot, bob);
+                break;
+            case 2:
+                BrokenMask(renderer, foot, bob);
+                break;
+            default:
+                Broadcaster(renderer, foot, bob, time);
+                break;
+            }
         }
 
         const float width = monster.boss ? 118.0f : 76.0f;
@@ -527,6 +534,21 @@ namespace combat_visuals
         Ellipse(renderer, Vec2(foot.x, foot.y + 2.0f), radius + 4.0f, 4.0f, C(0x000A13, .3f));
         Ring(renderer, foot, radius + 7.0f, 5.0f, Color(color.r, color.g, color.b, .4f));
         const float y = foot.y - 13.0f + bob;
+        constexpr const char* models[] = {"world:LUMIA_memory_fragment",
+                                          "world:LUMIA_resonance_core",
+                                          "world:LUMIA_restorative_afterglow"};
+        const float size = drop.kind == 1 ? .38f : .25f;
+        if (drop.kind >= 0 && drop.kind < 3
+            && renderer.DrawFittedModel(models[drop.kind],
+                                        {foot.x, y + radius},
+                                        {size, size, size}))
+        {
+            if (drop.kind == 1)
+            {
+                Text(renderer, foot.x - 21.0f, y - 30.0f, L"공명핵", 11.0f, C(0xE8C2DB), 600);
+            }
+            return;
+        }
         Poly(renderer,
              {Vec2(foot.x, y - radius),
               Vec2(foot.x + radius, y),

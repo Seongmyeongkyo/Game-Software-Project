@@ -5,6 +5,23 @@
 
 namespace prototype
 {
+    class ModelMotion
+    {
+    public:
+        ModelMotion();
+        void Update(double dt, ActorPosition position);
+        double Facing() const;
+        double Time() const;
+        const char* Clip() const;
+
+    private:
+        ActorPosition m_Previous;
+        double m_Time = 0;
+        double m_Facing;
+        bool m_Moving = false;
+        bool m_Ready = false;
+    };
+
     class TerrainTileActor : public Actor
     {
     public:
@@ -17,6 +34,7 @@ namespace prototype
 
     enum class DecorationKind
     {
+        TaxiPad,
         Lamp,
         Portal,
         Cafe,
@@ -53,10 +71,12 @@ namespace prototype
     public:
         explicit ResidentActor(const echo::Npc& npc);
         void Synchronize(const echo::Npc& npc);
+        void Update(double dt, const SceneContext& context) override;
         void Draw(RenderContext& context) const override;
 
     private:
         echo::Npc m_Npc;
+        ModelMotion m_Motion;
     };
 
     class DiscoveryActor : public Actor
@@ -76,6 +96,9 @@ namespace prototype
         PlayerActor();
         void Update(double dt, const SceneContext& context) override;
         void Draw(RenderContext& context) const override;
+
+    private:
+        ModelMotion m_Motion;
     };
 
     class AttackRangeActor : public Actor
@@ -99,10 +122,12 @@ namespace prototype
         explicit MonsterActor(const echo::Monster& monster);
         void Synchronize(const echo::Monster& monster);
         const echo::Monster& Data() const;
+        void Update(double dt, const SceneContext& context) override;
         void Draw(RenderContext& context) const override;
 
     private:
         echo::Monster m_Monster;
+        ModelMotion m_Motion;
     };
 
     class TelegraphActor : public Actor

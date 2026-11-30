@@ -1322,6 +1322,22 @@ int main(int argc, char** argv)
         Cleanup();
         return 1;
     }
+    wchar_t executable[32768];
+    const DWORD executableLength = GetModuleFileNameW(nullptr, executable, _countof(executable));
+    if (executableLength && executableLength < _countof(executable))
+    {
+        const auto modelPack = std::filesystem::path(executable).parent_path() / L"Assets"
+                               / L"Models" / L"EchoesModels.bin";
+        std::string assetError;
+        if (renderer->LoadModels(modelPack, assetError))
+        {
+            std::cout << "[Assets] Loaded " << renderer->Models().Size() << " Blender models.\n";
+        }
+        else
+        {
+            std::cerr << "[Assets] " << assetError << ". Using prototype models.\n";
+        }
+    }
     state.reset(new echo::GameState(!captureMode));
     levels = std::make_unique<prototype::LevelManager>();
     if (captureMode)

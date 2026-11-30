@@ -1,0 +1,2320 @@
+{
+  "version": 2,
+  "blend_file": "Echoes_LowPoly.blend",
+  "conventions": {
+    "unit": "meter",
+    "up": "+Z",
+    "front": "-Y",
+    "npc_origin": "Ground at (0,0,0)",
+    "static_origin": "Ground at (0,0,0)",
+    "vehicle_origin": "Center of chassis",
+    "indices": "Explicit zero-based indexes within each slot. Accessory index 0 has no mesh.",
+    "appearance": "Each preset includes a material palette and five mesh slot indices. Materials can be overridden per object without copying mesh data."
+  },
+  "slots": {
+    "body": [
+      {
+        "index": 0,
+        "id": "masc",
+        "name_ko": "남성형",
+        "mesh": "NPC_BODY_00_masc",
+        "triangles": 896
+      },
+      {
+        "index": 1,
+        "id": "femme",
+        "name_ko": "여성형",
+        "mesh": "NPC_BODY_01_femme",
+        "triangles": 896
+      }
+    ],
+    "hair": [
+      {
+        "index": 0,
+        "id": "swept_short",
+        "name_ko": "짧은 옆가르마",
+        "mesh": "NPC_HAIR_00_swept_short",
+        "triangles": 254
+      },
+      {
+        "index": 1,
+        "id": "layered_mid",
+        "name_ko": "중간 길이 레이어드",
+        "mesh": "NPC_HAIR_01_layered_mid",
+        "triangles": 526
+      },
+      {
+        "index": 2,
+        "id": "wave_long",
+        "name_ko": "긴 웨이브",
+        "mesh": "NPC_HAIR_02_wave_long",
+        "triangles": 450
+      },
+      {
+        "index": 3,
+        "id": "braid_long",
+        "name_ko": "긴 옆땋기",
+        "mesh": "NPC_HAIR_03_braid_long",
+        "triangles": 938
+      },
+      {
+        "index": 4,
+        "id": "updo",
+        "name_ko": "올림머리",
+        "mesh": "NPC_HAIR_04_updo",
+        "triangles": 462
+      },
+      {
+        "index": 5,
+        "id": "crop_short",
+        "name_ko": "짧은 크롭",
+        "mesh": "NPC_HAIR_05_crop_short",
+        "triangles": 174
+      }
+    ],
+    "upper": [
+      {
+        "index": 0,
+        "id": "hoodie",
+        "name_ko": "후드 재킷",
+        "mesh": "NPC_UPPER_00_hoodie",
+        "triangles": 600
+      },
+      {
+        "index": 1,
+        "id": "broadcast_jacket",
+        "name_ko": "방송 재킷",
+        "mesh": "NPC_UPPER_01_broadcast_jacket",
+        "triangles": 644
+      },
+      {
+        "index": 2,
+        "id": "research_coat",
+        "name_ko": "연구복",
+        "mesh": "NPC_UPPER_02_research_coat",
+        "triangles": 580
+      },
+      {
+        "index": 3,
+        "id": "work_apron",
+        "name_ko": "앞치마 작업복",
+        "mesh": "NPC_UPPER_03_work_apron",
+        "triangles": 608
+      },
+      {
+        "index": 4,
+        "id": "guard_armor",
+        "name_ko": "순찰 갑옷",
+        "mesh": "NPC_UPPER_04_guard_armor",
+        "triangles": 700
+      },
+      {
+        "index": 5,
+        "id": "archer_tunic",
+        "name_ko": "궁수 튜닉",
+        "mesh": "NPC_UPPER_05_archer_tunic",
+        "triangles": 592
+      },
+      {
+        "index": 6,
+        "id": "field_coat",
+        "name_ko": "현장 코트",
+        "mesh": "NPC_UPPER_06_field_coat",
+        "triangles": 552
+      }
+    ],
+    "lower": [
+      {
+        "index": 0,
+        "id": "city_pants",
+        "name_ko": "일상 바지",
+        "mesh": "NPC_LOWER_00_city_pants",
+        "triangles": 460
+      },
+      {
+        "index": 1,
+        "id": "cargo_pants",
+        "name_ko": "카고 바지",
+        "mesh": "NPC_LOWER_01_cargo_pants",
+        "triangles": 516
+      },
+      {
+        "index": 2,
+        "id": "armored_greaves",
+        "name_ko": "갑옷 하의",
+        "mesh": "NPC_LOWER_02_armored_greaves",
+        "triangles": 564
+      },
+      {
+        "index": 3,
+        "id": "archer_boots",
+        "name_ko": "궁수 바지와 장화",
+        "mesh": "NPC_LOWER_03_archer_boots",
+        "triangles": 572
+      }
+    ],
+    "accessory": [
+      {
+        "index": 0,
+        "id": "none",
+        "name_ko": "없음",
+        "mesh": null,
+        "triangles": 0
+      },
+      {
+        "index": 1,
+        "id": "stream_headset",
+        "name_ko": "방송 헤드셋",
+        "mesh": "NPC_ACCESSORY_01_stream_headset",
+        "triangles": 252
+      },
+      {
+        "index": 2,
+        "id": "research_glasses",
+        "name_ko": "연구자 안경",
+        "mesh": "NPC_ACCESSORY_02_research_glasses",
+        "triangles": 220
+      },
+      {
+        "index": 3,
+        "id": "record_satchel",
+        "name_ko": "기록 가방",
+        "mesh": "NPC_ACCESSORY_03_record_satchel",
+        "triangles": 104
+      },
+      {
+        "index": 4,
+        "id": "star_pin",
+        "name_ko": "별 머리핀",
+        "mesh": "NPC_ACCESSORY_04_star_pin",
+        "triangles": 140
+      },
+      {
+        "index": 5,
+        "id": "echo_trace",
+        "name_ko": "잔향 윤곽",
+        "mesh": "NPC_ACCESSORY_05_echo_trace",
+        "triangles": 280
+      },
+      {
+        "index": 6,
+        "id": "archer_gear",
+        "name_ko": "궁수 활과 화살통",
+        "mesh": "NPC_ACCESSORY_06_archer_gear",
+        "triangles": 308
+      },
+      {
+        "index": 7,
+        "id": "relay_meter",
+        "name_ko": "휴대 신호 측정기",
+        "mesh": "NPC_ACCESSORY_07_relay_meter",
+        "triangles": 104
+      },
+      {
+        "index": 8,
+        "id": "leaf_pin",
+        "name_ko": "잎 머리핀",
+        "mesh": "NPC_ACCESSORY_08_leaf_pin",
+        "triangles": 92
+      }
+    ]
+  },
+  "palettes": [
+    {
+      "index": 0,
+      "id": "sea",
+      "material_overrides": {
+        "hair": "NPC_Look_sea_hair",
+        "hair_light": "NPC_Look_sea_hair_light",
+        "hair_dark": "NPC_Look_sea_hair_dark",
+        "main": "NPC_Look_sea_main",
+        "side": "NPC_Look_sea_side",
+        "inner": "NPC_Look_sea_inner",
+        "trim": "NPC_Look_sea_trim",
+        "glow": "NPC_Look_sea_glow",
+        "pants": "NPC_Look_sea_pants",
+        "stitch": "NPC_Look_sea_stitch"
+      }
+    },
+    {
+      "index": 1,
+      "id": "mion",
+      "material_overrides": {
+        "hair": "NPC_Look_mion_hair",
+        "hair_light": "NPC_Look_mion_hair_light",
+        "hair_dark": "NPC_Look_mion_hair_dark",
+        "main": "NPC_Look_mion_main",
+        "side": "NPC_Look_mion_side",
+        "inner": "NPC_Look_mion_inner",
+        "trim": "NPC_Look_mion_trim",
+        "pants": "NPC_Look_mion_pants",
+        "stitch": "NPC_Look_mion_stitch",
+        "skin": "NPC_Look_mion_skin"
+      }
+    },
+    {
+      "index": 2,
+      "id": "doyun",
+      "material_overrides": {
+        "hair": "NPC_Look_doyun_hair",
+        "hair_light": "NPC_Look_doyun_hair_light",
+        "hair_dark": "NPC_Look_doyun_hair_dark",
+        "main": "NPC_Look_doyun_main",
+        "side": "NPC_Look_doyun_side",
+        "inner": "NPC_Look_doyun_inner",
+        "trim": "NPC_Look_doyun_trim",
+        "leather": "NPC_Look_doyun_leather",
+        "pants": "NPC_Look_doyun_pants",
+        "stitch": "NPC_Look_doyun_stitch",
+        "skin": "NPC_Look_doyun_skin"
+      }
+    },
+    {
+      "index": 3,
+      "id": "yunseo",
+      "material_overrides": {
+        "hair": "NPC_Look_yunseo_hair",
+        "hair_light": "NPC_Look_yunseo_hair_light",
+        "hair_dark": "NPC_Look_yunseo_hair_dark",
+        "main": "NPC_Look_yunseo_main",
+        "side": "NPC_Look_yunseo_side",
+        "inner": "NPC_Look_yunseo_inner",
+        "trim": "NPC_Look_yunseo_trim",
+        "pants": "NPC_Look_yunseo_pants",
+        "stitch": "NPC_Look_yunseo_stitch",
+        "skin": "NPC_Look_yunseo_skin"
+      }
+    },
+    {
+      "index": 4,
+      "id": "ihyeon",
+      "material_overrides": {
+        "hair": "NPC_Look_ihyeon_hair",
+        "hair_light": "NPC_Look_ihyeon_hair_light",
+        "hair_dark": "NPC_Look_ihyeon_hair_dark",
+        "main": "NPC_Look_ihyeon_main",
+        "side": "NPC_Look_ihyeon_side",
+        "inner": "NPC_Look_ihyeon_inner",
+        "trim": "NPC_Look_ihyeon_trim",
+        "pants": "NPC_Look_ihyeon_pants",
+        "stitch": "NPC_Look_ihyeon_stitch",
+        "skin": "NPC_Look_ihyeon_skin"
+      }
+    },
+    {
+      "index": 5,
+      "id": "harin",
+      "material_overrides": {
+        "hair": "NPC_Look_harin_hair",
+        "hair_light": "NPC_Look_harin_hair_light",
+        "hair_dark": "NPC_Look_harin_hair_dark",
+        "main": "NPC_Look_harin_main",
+        "side": "NPC_Look_harin_side",
+        "inner": "NPC_Look_harin_inner",
+        "trim": "NPC_Look_harin_trim",
+        "pants": "NPC_Look_harin_pants",
+        "stitch": "NPC_Look_harin_stitch",
+        "skin": "NPC_Look_harin_skin"
+      }
+    },
+    {
+      "index": 6,
+      "id": "narin",
+      "material_overrides": {
+        "hair": "NPC_Look_narin_hair",
+        "hair_light": "NPC_Look_narin_hair_light",
+        "hair_dark": "NPC_Look_narin_hair_dark",
+        "main": "NPC_Look_narin_main",
+        "side": "NPC_Look_narin_side",
+        "inner": "NPC_Look_narin_inner",
+        "trim": "NPC_Look_narin_trim",
+        "leather": "NPC_Look_narin_leather",
+        "pants": "NPC_Look_narin_pants",
+        "stitch": "NPC_Look_narin_stitch",
+        "skin": "NPC_Look_narin_skin"
+      }
+    },
+    {
+      "index": 7,
+      "id": "yujin",
+      "material_overrides": {
+        "hair": "NPC_Look_yujin_hair",
+        "hair_light": "NPC_Look_yujin_hair_light",
+        "hair_dark": "NPC_Look_yujin_hair_dark",
+        "main": "NPC_Look_yujin_main",
+        "side": "NPC_Look_yujin_side",
+        "inner": "NPC_Look_yujin_inner",
+        "trim": "NPC_Look_yujin_trim",
+        "pants": "NPC_Look_yujin_pants",
+        "stitch": "NPC_Look_yujin_stitch",
+        "skin": "NPC_Look_yujin_skin"
+      }
+    },
+    {
+      "index": 8,
+      "id": "ren",
+      "material_overrides": {
+        "hair": "NPC_Look_ren_hair",
+        "hair_light": "NPC_Look_ren_hair_light",
+        "hair_dark": "NPC_Look_ren_hair_dark",
+        "main": "NPC_Look_ren_main",
+        "side": "NPC_Look_ren_side",
+        "inner": "NPC_Look_ren_inner",
+        "trim": "NPC_Look_ren_trim",
+        "leather": "NPC_Look_ren_leather",
+        "pants": "NPC_Look_ren_pants",
+        "stitch": "NPC_Look_ren_stitch",
+        "skin": "NPC_Look_ren_skin"
+      }
+    },
+    {
+      "index": 9,
+      "id": "sion",
+      "material_overrides": {
+        "hair": "NPC_Look_sion_hair",
+        "hair_light": "NPC_Look_sion_hair_light",
+        "hair_dark": "NPC_Look_sion_hair_dark",
+        "main": "NPC_Look_sion_main",
+        "side": "NPC_Look_sion_side",
+        "metal": "NPC_Look_sion_metal",
+        "trim": "NPC_Look_sion_trim",
+        "leather": "NPC_Look_sion_leather",
+        "pants": "NPC_Look_sion_pants",
+        "stitch": "NPC_Look_sion_stitch",
+        "skin": "NPC_Look_sion_skin"
+      }
+    },
+    {
+      "index": 10,
+      "id": "roa",
+      "material_overrides": {
+        "hair": "NPC_Look_roa_hair",
+        "hair_light": "NPC_Look_roa_hair_light",
+        "hair_dark": "NPC_Look_roa_hair_dark",
+        "main": "NPC_Look_roa_main",
+        "side": "NPC_Look_roa_side",
+        "inner": "NPC_Look_roa_inner",
+        "trim": "NPC_Look_roa_trim",
+        "pants": "NPC_Look_roa_pants",
+        "stitch": "NPC_Look_roa_stitch",
+        "skin": "NPC_Look_roa_skin"
+      }
+    },
+    {
+      "index": 11,
+      "id": "echo_default",
+      "material_overrides": {
+        "hair": "NPC_Look_echo_default_hair",
+        "hair_light": "NPC_Look_echo_default_hair_light",
+        "hair_dark": "NPC_Look_echo_default_hair_dark",
+        "main": "NPC_Look_echo_default_main",
+        "side": "NPC_Look_echo_default_side",
+        "inner": "NPC_Look_echo_default_inner",
+        "trim": "NPC_Look_echo_default_trim",
+        "glow": "NPC_Look_echo_default_glow",
+        "pants": "NPC_Look_echo_default_pants",
+        "stitch": "NPC_Look_echo_default_stitch",
+        "skin": "NPC_Look_echo_default_skin"
+      }
+    }
+  ],
+  "npc_presets": [
+    {
+      "id": "sea",
+      "name_ko": "세아",
+      "realm": "city",
+      "binding": {
+        "quest_target": "Sea"
+      },
+      "part_indices": {
+        "body": 1,
+        "hair": 1,
+        "upper": 0,
+        "lower": 0,
+        "accessory": 1
+      },
+      "palette_index": 0,
+      "armature_object": "RIG_NPC_sea"
+    },
+    {
+      "id": "mion",
+      "name_ko": "미온",
+      "realm": "city",
+      "binding": {
+        "quest_target": "Mion"
+      },
+      "part_indices": {
+        "body": 1,
+        "hair": 4,
+        "upper": 3,
+        "lower": 0,
+        "accessory": 8
+      },
+      "palette_index": 1,
+      "armature_object": "RIG_NPC_mion"
+    },
+    {
+      "id": "doyun",
+      "name_ko": "도윤",
+      "realm": "lumia",
+      "binding": {
+        "quest_target": "Doyun"
+      },
+      "part_indices": {
+        "body": 0,
+        "hair": 0,
+        "upper": 1,
+        "lower": 1,
+        "accessory": 3
+      },
+      "palette_index": 2,
+      "armature_object": "RIG_NPC_doyun"
+    },
+    {
+      "id": "yunseo",
+      "name_ko": "윤서",
+      "realm": "city",
+      "binding": {
+        "quest_target": "Yunseo"
+      },
+      "part_indices": {
+        "body": 1,
+        "hair": 2,
+        "upper": 1,
+        "lower": 0,
+        "accessory": 4
+      },
+      "palette_index": 3,
+      "armature_object": "RIG_NPC_yunseo"
+    },
+    {
+      "id": "ihyeon",
+      "name_ko": "이현",
+      "realm": "city",
+      "binding": {
+        "quest_target": "Ihyeon"
+      },
+      "part_indices": {
+        "body": 0,
+        "hair": 0,
+        "upper": 2,
+        "lower": 0,
+        "accessory": 2
+      },
+      "palette_index": 4,
+      "armature_object": "RIG_NPC_ihyeon"
+    },
+    {
+      "id": "harin",
+      "name_ko": "하린",
+      "realm": "lumia",
+      "binding": {
+        "quest_target": "Harin"
+      },
+      "part_indices": {
+        "body": 1,
+        "hair": 3,
+        "upper": 1,
+        "lower": 0,
+        "accessory": 4
+      },
+      "palette_index": 5,
+      "armature_object": "RIG_NPC_harin"
+    },
+    {
+      "id": "narin",
+      "name_ko": "나린",
+      "realm": "lumia",
+      "binding": {
+        "resident_id": 1,
+        "job": "Merchant"
+      },
+      "part_indices": {
+        "body": 1,
+        "hair": 4,
+        "upper": 3,
+        "lower": 1,
+        "accessory": 3
+      },
+      "palette_index": 6,
+      "armature_object": "RIG_NPC_narin"
+    },
+    {
+      "id": "yujin",
+      "name_ko": "유진",
+      "realm": "lumia",
+      "binding": {
+        "resident_id": 2,
+        "job": "Salvager"
+      },
+      "part_indices": {
+        "body": 0,
+        "hair": 5,
+        "upper": 6,
+        "lower": 1,
+        "accessory": 7
+      },
+      "palette_index": 7,
+      "armature_object": "RIG_NPC_yujin"
+    },
+    {
+      "id": "ren",
+      "name_ko": "렌",
+      "realm": "lumia",
+      "binding": {
+        "resident_id": 3,
+        "job": "Surveyor"
+      },
+      "part_indices": {
+        "body": 0,
+        "hair": 0,
+        "upper": 5,
+        "lower": 3,
+        "accessory": 6
+      },
+      "palette_index": 8,
+      "armature_object": "RIG_NPC_ren"
+    },
+    {
+      "id": "sion",
+      "name_ko": "시온",
+      "realm": "lumia",
+      "binding": {
+        "resident_id": 4,
+        "job": "Guard"
+      },
+      "part_indices": {
+        "body": 0,
+        "hair": 5,
+        "upper": 4,
+        "lower": 2,
+        "accessory": 0
+      },
+      "palette_index": 9,
+      "armature_object": "RIG_NPC_sion"
+    },
+    {
+      "id": "roa",
+      "name_ko": "로아",
+      "realm": "lumia",
+      "binding": {
+        "resident_id": 5,
+        "job": "Restorer"
+      },
+      "part_indices": {
+        "body": 1,
+        "hair": 2,
+        "upper": 2,
+        "lower": 1,
+        "accessory": 7
+      },
+      "palette_index": 10,
+      "armature_object": "RIG_NPC_roa"
+    },
+    {
+      "id": "echo_default",
+      "name_ko": "유실체",
+      "realm": "lumia",
+      "binding": {
+        "archetype": "EchoLife"
+      },
+      "part_indices": {
+        "body": 1,
+        "hair": 1,
+        "upper": 6,
+        "lower": 0,
+        "accessory": 5
+      },
+      "palette_index": 11,
+      "armature_object": "RIG_NPC_echo_default"
+    }
+  ],
+  "world_assets": [
+    {
+      "id": "CITY_garden_terraces",
+      "name_ko": "테라스 주거동",
+      "description": "계단형 주동과 옥상 정원",
+      "collection": "CITY_garden_terraces",
+      "realm": "city",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "shell",
+          "mesh": "CITY_garden_terraces_shell",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 364
+        },
+        {
+          "component": "windows",
+          "mesh": "CITY_garden_terraces_windows",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 1188
+        },
+        {
+          "component": "roof_gardens",
+          "mesh": "CITY_garden_terraces_roof_gardens",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 432
+        }
+      ],
+      "prototype_ids": [
+        "GardenTerraces"
+      ]
+    },
+    {
+      "id": "CITY_glass_tower",
+      "name_ko": "유리 업무 타워",
+      "description": "청록 유리와 세로형 조명으로 구분한 업무 시설",
+      "collection": "CITY_glass_tower",
+      "realm": "city",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "structure",
+          "mesh": "CITY_glass_tower_structure",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 760
+        },
+        {
+          "component": "glass_volume",
+          "mesh": "CITY_glass_tower_glass_volume",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 28
+        },
+        {
+          "component": "light_strips",
+          "mesh": "CITY_glass_tower_light_strips",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 24
+        }
+      ],
+      "prototype_ids": [
+        "GlassTower"
+      ]
+    },
+    {
+      "id": "CITY_media_building",
+      "name_ko": "방송 스튜디오",
+      "description": "방송 파형 전광판과 안테나를 갖춘 제작 스튜디오",
+      "collection": "CITY_media_building",
+      "realm": "city",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "shell",
+          "mesh": "CITY_media_building_shell",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 292
+        },
+        {
+          "component": "windows",
+          "mesh": "CITY_media_building_windows",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 756
+        },
+        {
+          "component": "waveform_sign",
+          "mesh": "CITY_media_building_waveform_sign",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 312
+        }
+      ],
+      "prototype_ids": [
+        "MediaBuilding",
+        "Yunseo"
+      ]
+    },
+    {
+      "id": "CITY_utility_tower",
+      "name_ko": "도시 설비동",
+      "description": "설비 루버와 호박색 정비 표식이 있는 층형 타워",
+      "collection": "CITY_utility_tower",
+      "realm": "city",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "shell",
+          "mesh": "CITY_utility_tower_shell",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 448
+        },
+        {
+          "component": "vent_louvers",
+          "mesh": "CITY_utility_tower_vent_louvers",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 280
+        },
+        {
+          "component": "maintenance_lights",
+          "mesh": "CITY_utility_tower_maintenance_lights",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 24
+        }
+      ],
+      "prototype_ids": [
+        "UtilityTower"
+      ]
+    },
+    {
+      "id": "CITY_mion_diner",
+      "name_ko": "미온의 식당",
+      "description": "주황빛 창과 줄무늬 차양이 있는 생활형 상점",
+      "collection": "CITY_mion_diner",
+      "realm": "city",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "shell",
+          "mesh": "CITY_mion_diner_shell",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 168
+        },
+        {
+          "component": "shopfront",
+          "mesh": "CITY_mion_diner_shopfront",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 408
+        },
+        {
+          "component": "sign",
+          "mesh": "CITY_mion_diner_sign",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 248
+        }
+      ],
+      "prototype_ids": [
+        "Mion"
+      ]
+    },
+    {
+      "id": "CITY_moonlight_post",
+      "name_ko": "달빛 우체국",
+      "description": "메일 표식과 청록색 유리의 저층 랜드마크",
+      "collection": "CITY_moonlight_post",
+      "realm": "city",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "shell",
+          "mesh": "CITY_moonlight_post_shell",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 168
+        },
+        {
+          "component": "shopfront",
+          "mesh": "CITY_moonlight_post_shopfront",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 276
+        },
+        {
+          "component": "sign",
+          "mesh": "CITY_moonlight_post_sign",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 88
+        }
+      ],
+      "prototype_ids": [
+        "cafe",
+        "PostOffice"
+      ]
+    },
+    {
+      "id": "CITY_platform_lab",
+      "name_ko": "플랫폼 연구시설",
+      "description": "정면 캐노피와 연속창을 갖춘 연구동",
+      "collection": "CITY_platform_lab",
+      "realm": "city",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "shell",
+          "mesh": "CITY_platform_lab_shell",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 336
+        },
+        {
+          "component": "windows",
+          "mesh": "CITY_platform_lab_windows",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 604
+        },
+        {
+          "component": "lab_emblem",
+          "mesh": "CITY_platform_lab_lab_emblem",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 112
+        }
+      ],
+      "prototype_ids": [
+        "Ihyeon"
+      ]
+    },
+    {
+      "id": "CITY_air_taxi_pad",
+      "name_ko": "공중 택시 정류 패드",
+      "description": "정류장과 지붕에 재사용하는 착륙 패드",
+      "collection": "CITY_air_taxi_pad",
+      "realm": "city",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "platform",
+          "mesh": "CITY_air_taxi_pad_platform",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 112
+        },
+        {
+          "component": "markings",
+          "mesh": "CITY_air_taxi_pad_markings",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 340
+        }
+      ]
+    },
+    {
+      "id": "CITY_air_taxi",
+      "name_ko": "비행택시",
+      "description": "파노라마 캐빈과 좌우 덕트형 추진기를 갖춘 공중 택시",
+      "collection": "CITY_air_taxi",
+      "realm": "city",
+      "origin": "chassis_center",
+      "parts": [
+        {
+          "component": "chassis",
+          "mesh": "CITY_air_taxi_chassis",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 160
+        },
+        {
+          "component": "canopy",
+          "mesh": "CITY_air_taxi_canopy",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 88
+        },
+        {
+          "component": "thruster_pods",
+          "mesh": "CITY_air_taxi_thruster_pods",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 376
+        },
+        {
+          "component": "lights",
+          "mesh": "CITY_air_taxi_lights",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 420
+        }
+      ],
+      "prototype_ids": [
+        "air-taxi",
+        "AirTaxi"
+      ]
+    },
+    {
+      "id": "CITY_delivery_drone",
+      "name_ko": "배송 드론",
+      "description": "분리형 화물함과 회전축이 분리된 4로터 배송기",
+      "collection": "CITY_delivery_drone",
+      "realm": "city",
+      "origin": "chassis_center",
+      "parts": [
+        {
+          "component": "chassis",
+          "mesh": "CITY_delivery_drone_chassis",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 112
+        },
+        {
+          "component": "rotor_guards",
+          "mesh": "CITY_delivery_drone_rotor_guards",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 736
+        },
+        {
+          "component": "cargo_box",
+          "mesh": "CITY_delivery_drone_cargo_box",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 56
+        },
+        {
+          "component": "navigation_lights",
+          "mesh": "CITY_delivery_drone_navigation_lights",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 140
+        },
+        {
+          "component": "rotor_front_left",
+          "mesh": "CITY_delivery_drone_rotor_front_left",
+          "local_pivot_m": [
+            -0.5699999928474426,
+            -0.5699999928474426,
+            0.10599999874830246
+          ],
+          "triangles": 136
+        },
+        {
+          "component": "rotor_rear_left",
+          "mesh": "CITY_delivery_drone_rotor_rear_left",
+          "local_pivot_m": [
+            -0.5699999928474426,
+            0.5699999928474426,
+            0.10599999874830246
+          ],
+          "triangles": 136
+        },
+        {
+          "component": "rotor_front_right",
+          "mesh": "CITY_delivery_drone_rotor_front_right",
+          "local_pivot_m": [
+            0.5699999928474426,
+            -0.5699999928474426,
+            0.10599999874830246
+          ],
+          "triangles": 136
+        },
+        {
+          "component": "rotor_rear_right",
+          "mesh": "CITY_delivery_drone_rotor_rear_right",
+          "local_pivot_m": [
+            0.5699999928474426,
+            0.5699999928474426,
+            0.10599999874830246
+          ],
+          "triangles": 136
+        }
+      ],
+      "prototype_ids": [
+        "delivery-drone",
+        "DeliveryDrone"
+      ]
+    },
+    {
+      "id": "CITY_air_cleaner",
+      "name_ko": "대기 정화 드론",
+      "description": "흡기 덕트와 독립 회전축을 가진 원형 정화 드론",
+      "collection": "CITY_air_cleaner",
+      "realm": "city",
+      "origin": "chassis_center",
+      "parts": [
+        {
+          "component": "chassis",
+          "mesh": "CITY_air_cleaner_chassis",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 620
+        },
+        {
+          "component": "status_lights",
+          "mesh": "CITY_air_cleaner_status_lights",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 216
+        },
+        {
+          "component": "impeller",
+          "mesh": "CITY_air_cleaner_impeller",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0860000029206276
+          ],
+          "triangles": 120
+        }
+      ],
+      "prototype_ids": [
+        "air-cleaner",
+        "AirCleaner"
+      ]
+    },
+    {
+      "id": "LUMIA_transit_portal",
+      "name_ko": "루미아 접속 관문",
+      "description": "갈라진 아치 안쪽에 잔향이 이어지는 전이 관문",
+      "collection": "LUMIA_transit_portal",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "stonework",
+          "mesh": "LUMIA_transit_portal_stonework",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 664
+        },
+        {
+          "component": "echo_ring",
+          "mesh": "LUMIA_transit_portal_echo_ring",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 368
+        },
+        {
+          "component": "floating_keystones",
+          "mesh": "LUMIA_transit_portal_floating_keystones",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 140
+        }
+      ],
+      "prototype_ids": [
+        "portal"
+      ]
+    },
+    {
+      "id": "LUMIA_record_street_arch",
+      "name_ko": "기록 거리 폐허",
+      "description": "한쪽이 무너진 기둥과 호박색 기록 표식",
+      "collection": "LUMIA_record_street_arch",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "arch_ruin",
+          "mesh": "LUMIA_record_street_arch_arch_ruin",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 504
+        },
+        {
+          "component": "inscriptions",
+          "mesh": "LUMIA_record_street_arch_inscriptions",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 160
+        }
+      ],
+      "prototype_ids": [
+        "Doyun",
+        "Trace"
+      ]
+    },
+    {
+      "id": "LUMIA_floating_archive",
+      "name_ko": "부유 기록 보관소",
+      "description": "석제 받침 위에 떠 있는 기록 결정과 동심 고리",
+      "collection": "LUMIA_floating_archive",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "pedestal",
+          "mesh": "LUMIA_floating_archive_pedestal",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 184
+        },
+        {
+          "component": "metal_brackets",
+          "mesh": "LUMIA_floating_archive_metal_brackets",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 424
+        },
+        {
+          "component": "archive_crystal",
+          "mesh": "LUMIA_floating_archive_archive_crystal",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 212
+        }
+      ],
+      "prototype_ids": [
+        "floating-archive",
+        "PrivateLogs"
+      ]
+    },
+    {
+      "id": "LUMIA_connection_hub",
+      "name_ko": "접속 광장",
+      "description": "접속 지점을 표시하는 사각 기단과 네 개의 표지석",
+      "collection": "LUMIA_connection_hub",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "floor_modules",
+          "mesh": "LUMIA_connection_hub_floor_modules",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 340
+        },
+        {
+          "component": "waymark_lights",
+          "mesh": "LUMIA_connection_hub_waymark_lights",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 784
+        }
+      ],
+      "prototype_ids": [
+        "hub"
+      ]
+    },
+    {
+      "id": "LUMIA_boss_arena",
+      "name_ko": "원형 결전 구역",
+      "description": "육각 배치의 봉인석을 갖춘 원형 바닥 모듈",
+      "collection": "LUMIA_boss_arena",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "foundation",
+          "mesh": "LUMIA_boss_arena_foundation",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 512
+        },
+        {
+          "component": "seal_lights",
+          "mesh": "LUMIA_boss_arena_seal_lights",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 872
+        }
+      ],
+      "prototype_ids": [
+        "boss-arena"
+      ]
+    },
+    {
+      "id": "LUMIA_memory_control",
+      "name_ko": "기억 연결 관리 단말",
+      "description": "상단 기록 화면과 식별 문양을 가진 제어 석대",
+      "collection": "LUMIA_memory_control",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "terminal_body",
+          "mesh": "LUMIA_memory_control_terminal_body",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 144
+        },
+        {
+          "component": "interface",
+          "mesh": "LUMIA_memory_control_interface",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 192
+        }
+      ],
+      "prototype_ids": [
+        "Control"
+      ]
+    },
+    {
+      "id": "LUMIA_broadcast_relay",
+      "name_ko": "이상 송출 중계기",
+      "description": "소형 아치에 매달린 송출 결정",
+      "collection": "LUMIA_broadcast_relay",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "relay_frame",
+          "mesh": "LUMIA_broadcast_relay_relay_frame",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 288
+        },
+        {
+          "component": "signal_core",
+          "mesh": "LUMIA_broadcast_relay_signal_core",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 192
+        }
+      ],
+      "prototype_ids": [
+        "Signal",
+        "Harin"
+      ]
+    },
+    {
+      "id": "LUMIA_memory_cache",
+      "name_ko": "기억 보관함",
+      "description": "기록 거리에서 발견되는 낮은 석제 상자",
+      "collection": "LUMIA_memory_cache",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "cache_body",
+          "mesh": "LUMIA_memory_cache_cache_body",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 112
+        },
+        {
+          "component": "cache_lock",
+          "mesh": "LUMIA_memory_cache_cache_lock",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 136
+        }
+      ],
+      "prototype_ids": [
+        "discovery"
+      ]
+    },
+    {
+      "id": "LUMIA_echo_tree",
+      "name_ko": "잔향나무",
+      "description": "갈라진 줄기와 비대칭 면으로 구성된 수관",
+      "collection": "LUMIA_echo_tree",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "trunk",
+          "mesh": "LUMIA_echo_tree_trunk",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 404
+        },
+        {
+          "component": "crown",
+          "mesh": "LUMIA_echo_tree_crown",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 624
+        },
+        {
+          "component": "echo_lights",
+          "mesh": "LUMIA_echo_tree_echo_lights",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 176
+        }
+      ],
+      "prototype_ids": [
+        "echo-tree"
+      ]
+    },
+    {
+      "id": "LUMIA_grove_tree",
+      "name_ko": "빛이 머무는 숲의 나무",
+      "description": "은보라 수관과 금빛 잔향을 띤 숲 랜드마크",
+      "collection": "LUMIA_grove_tree",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "trunk",
+          "mesh": "LUMIA_grove_tree_trunk",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 404
+        },
+        {
+          "component": "crown",
+          "mesh": "LUMIA_grove_tree_crown",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 624
+        },
+        {
+          "component": "echo_lights",
+          "mesh": "LUMIA_grove_tree_echo_lights",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 176
+        }
+      ],
+      "prototype_ids": [
+        "grove-tree",
+        "Grove"
+      ]
+    },
+    {
+      "id": "LUMIA_crystal_cluster",
+      "name_ko": "잔향 수정 군락",
+      "description": "노두에 여러 방향으로 자란 자원 결정",
+      "collection": "LUMIA_crystal_cluster",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "rock_base",
+          "mesh": "LUMIA_crystal_cluster_rock_base",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 44
+        },
+        {
+          "component": "crystal_shards",
+          "mesh": "LUMIA_crystal_cluster_crystal_shards",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 220
+        }
+      ],
+      "prototype_ids": [
+        "crystal-cluster"
+      ]
+    },
+    {
+      "id": "LUMIA_low_growth",
+      "name_ko": "잔향 수풀",
+      "description": "낮은 식생 배치와 채집에 사용할 수 있는 잎 군집",
+      "collection": "LUMIA_low_growth",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "stems",
+          "mesh": "LUMIA_low_growth_stems",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 112
+        },
+        {
+          "component": "leaves",
+          "mesh": "LUMIA_low_growth_leaves",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 308
+        }
+      ],
+      "prototype_ids": [
+        "low-growth"
+      ]
+    },
+    {
+      "id": "LUMIA_memory_fragment",
+      "name_ko": "기억 파편",
+      "description": "서로 다른 크기의 기록 결정 조각",
+      "collection": "LUMIA_memory_fragment",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "shards",
+          "mesh": "LUMIA_memory_fragment_shards",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 124
+        }
+      ],
+      "loot_kind": 0
+    },
+    {
+      "id": "LUMIA_resonance_core",
+      "name_ko": "공명핵",
+      "description": "기억 파편보다 큰 발광 핵과 보호 고리",
+      "collection": "LUMIA_resonance_core",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "core",
+          "mesh": "LUMIA_resonance_core_core",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 60
+        },
+        {
+          "component": "suspension_rings",
+          "mesh": "LUMIA_resonance_core_suspension_rings",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 308
+        }
+      ],
+      "loot_kind": 1
+    },
+    {
+      "id": "LUMIA_restorative_afterglow",
+      "name_ko": "회복 잔광",
+      "description": "회복 표식과 잔향 입자가 떠 있는 수집 자원",
+      "collection": "LUMIA_restorative_afterglow",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "crystal",
+          "mesh": "LUMIA_restorative_afterglow_crystal",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 44
+        },
+        {
+          "component": "healing_mark",
+          "mesh": "LUMIA_restorative_afterglow_healing_mark",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 332
+        }
+      ],
+      "loot_kind": 2
+    },
+    {
+      "id": "LUMIA_doyun_photo",
+      "name_ko": "도윤의 사진",
+      "description": "기록 거리의 조사 오브젝트로 쓰는 액자형 사진",
+      "collection": "LUMIA_doyun_photo",
+      "realm": "lumia",
+      "origin": "ground",
+      "parts": [
+        {
+          "component": "photo_relic",
+          "mesh": "LUMIA_doyun_photo_photo_relic",
+          "local_pivot_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangles": 244
+        }
+      ],
+      "prototype_ids": [
+        "Photo"
+      ]
+    }
+  ],
+  "monsters": [
+    {
+      "monster_kind": 0,
+      "id": "noise_fragment",
+      "name_ko": "잡음 편린",
+      "boss": false,
+      "collection": "MON_00_noise_fragment",
+      "armature_object": "RIG_MON_00_noise_fragment",
+      "locomotion": "hover",
+      "parts": [
+        {
+          "mesh": "MON_00_noise_fragment_carrier",
+          "bone": "body",
+          "triangles": 156
+        },
+        {
+          "mesh": "MON_00_noise_fragment_eye_core",
+          "bone": "core",
+          "triangles": 44
+        },
+        {
+          "mesh": "MON_00_noise_fragment_shell_L",
+          "bone": "shell.L",
+          "triangles": 32
+        },
+        {
+          "mesh": "MON_00_noise_fragment_debris_L",
+          "bone": "debris.L",
+          "triangles": 36
+        },
+        {
+          "mesh": "MON_00_noise_fragment_shell_R",
+          "bone": "shell.R",
+          "triangles": 32
+        },
+        {
+          "mesh": "MON_00_noise_fragment_debris_R",
+          "bone": "debris.R",
+          "triangles": 36
+        },
+        {
+          "mesh": "MON_00_noise_fragment_tail_shell",
+          "bone": "tail",
+          "triangles": 26
+        }
+      ],
+      "animations": {
+        "Idle": {
+          "action": "MON_00_noise_fragment__Idle",
+          "frames": [
+            1,
+            61
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": false,
+          "turn_degrees": 0
+        },
+        "Run": {
+          "action": "MON_00_noise_fragment__Run",
+          "frames": [
+            1,
+            25
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": true,
+          "turn_degrees": 0,
+          "travel_m": 1.56,
+          "speed_m_per_s": 1.95
+        },
+        "Run_InPlace": {
+          "action": "MON_00_noise_fragment__Run_InPlace",
+          "frames": [
+            1,
+            25
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": false,
+          "turn_degrees": 0
+        },
+        "Jump": {
+          "action": "MON_00_noise_fragment__Jump",
+          "frames": [
+            1,
+            38
+          ],
+          "fps": 30,
+          "loop": false,
+          "planar_root_motion": false,
+          "turn_degrees": 0,
+          "vertical_root_motion": true
+        },
+        "Turn_L90": {
+          "action": "MON_00_noise_fragment__Turn_L90",
+          "frames": [
+            1,
+            31
+          ],
+          "fps": 30,
+          "loop": false,
+          "planar_root_motion": false,
+          "turn_degrees": 90
+        },
+        "Turn_R90": {
+          "action": "MON_00_noise_fragment__Turn_R90",
+          "frames": [
+            1,
+            31
+          ],
+          "fps": 30,
+          "loop": false,
+          "planar_root_motion": false,
+          "turn_degrees": -90
+        }
+      }
+    },
+    {
+      "monster_kind": 1,
+      "id": "sentinel",
+      "name_ko": "미련의 파수체",
+      "boss": false,
+      "collection": "MON_01_sentinel",
+      "armature_object": "RIG_MON_01_sentinel",
+      "locomotion": "biped",
+      "parts": [
+        {
+          "mesh": "MON_01_sentinel_breastplate",
+          "bone": "chest",
+          "triangles": 242
+        },
+        {
+          "mesh": "MON_01_sentinel_belt",
+          "bone": "hips",
+          "triangles": 128
+        },
+        {
+          "mesh": "MON_01_sentinel_visor_helm",
+          "bone": "head",
+          "triangles": 260
+        },
+        {
+          "mesh": "MON_01_sentinel_pauldron_L",
+          "bone": "upper_arm.L",
+          "triangles": 88
+        },
+        {
+          "mesh": "MON_01_sentinel_bracer_L",
+          "bone": "forearm.L",
+          "triangles": 48
+        },
+        {
+          "mesh": "MON_01_sentinel_grip_L",
+          "bone": "hand.L",
+          "triangles": 44
+        },
+        {
+          "mesh": "MON_01_sentinel_cuisses_L",
+          "bone": "thigh.L",
+          "triangles": 80
+        },
+        {
+          "mesh": "MON_01_sentinel_greave_L",
+          "bone": "shin.L",
+          "triangles": 80
+        },
+        {
+          "mesh": "MON_01_sentinel_sabatons_L",
+          "bone": "foot.L",
+          "triangles": 88
+        },
+        {
+          "mesh": "MON_01_sentinel_pauldron_R",
+          "bone": "upper_arm.R",
+          "triangles": 88
+        },
+        {
+          "mesh": "MON_01_sentinel_bracer_R",
+          "bone": "forearm.R",
+          "triangles": 48
+        },
+        {
+          "mesh": "MON_01_sentinel_grip_R",
+          "bone": "hand.R",
+          "triangles": 44
+        },
+        {
+          "mesh": "MON_01_sentinel_cuisses_R",
+          "bone": "thigh.R",
+          "triangles": 80
+        },
+        {
+          "mesh": "MON_01_sentinel_greave_R",
+          "bone": "shin.R",
+          "triangles": 80
+        },
+        {
+          "mesh": "MON_01_sentinel_sabatons_R",
+          "bone": "foot.R",
+          "triangles": 88
+        },
+        {
+          "mesh": "MON_01_sentinel_memory_shield",
+          "bone": "forearm.L",
+          "triangles": 148
+        }
+      ],
+      "animations": {
+        "Idle": {
+          "action": "MON_01_sentinel__Idle",
+          "frames": [
+            1,
+            61
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": false,
+          "turn_degrees": 0
+        },
+        "Run": {
+          "action": "MON_01_sentinel__Run",
+          "frames": [
+            1,
+            30
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": true,
+          "turn_degrees": 0,
+          "travel_m": 1.428,
+          "speed_m_per_s": 1.4772
+        },
+        "Run_InPlace": {
+          "action": "MON_01_sentinel__Run_InPlace",
+          "frames": [
+            1,
+            30
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": false,
+          "turn_degrees": 0
+        },
+        "Jump": {
+          "action": "MON_01_sentinel__Jump",
+          "frames": [
+            1,
+            46
+          ],
+          "fps": 30,
+          "loop": false,
+          "planar_root_motion": false,
+          "turn_degrees": 0,
+          "vertical_root_motion": true
+        },
+        "Turn_L90": {
+          "action": "MON_01_sentinel__Turn_L90",
+          "frames": [
+            1,
+            37
+          ],
+          "fps": 30,
+          "loop": false,
+          "planar_root_motion": false,
+          "turn_degrees": 90
+        },
+        "Turn_R90": {
+          "action": "MON_01_sentinel__Turn_R90",
+          "frames": [
+            1,
+            37
+          ],
+          "fps": 30,
+          "loop": false,
+          "planar_root_motion": false,
+          "turn_degrees": -90
+        }
+      }
+    },
+    {
+      "monster_kind": 2,
+      "id": "broken_mask",
+      "name_ko": "끊어진 가면",
+      "boss": false,
+      "collection": "MON_02_broken_mask",
+      "armature_object": "RIG_MON_02_broken_mask",
+      "locomotion": "hover",
+      "parts": [
+        {
+          "mesh": "MON_02_broken_mask_hollow_core",
+          "bone": "body",
+          "triangles": 184
+        },
+        {
+          "mesh": "MON_02_broken_mask_mask_L",
+          "bone": "mask.L",
+          "triangles": 126
+        },
+        {
+          "mesh": "MON_02_broken_mask_memory_chip_L",
+          "bone": "chip.L",
+          "triangles": 36
+        },
+        {
+          "mesh": "MON_02_broken_mask_mask_R",
+          "bone": "mask.R",
+          "triangles": 86
+        },
+        {
+          "mesh": "MON_02_broken_mask_memory_chip_R",
+          "bone": "chip.R",
+          "triangles": 36
+        },
+        {
+          "mesh": "MON_02_broken_mask_jaw_shard",
+          "bone": "jaw",
+          "triangles": 26
+        }
+      ],
+      "animations": {
+        "Idle": {
+          "action": "MON_02_broken_mask__Idle",
+          "frames": [
+            1,
+            61
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": false,
+          "turn_degrees": 0
+        },
+        "Run": {
+          "action": "MON_02_broken_mask__Run",
+          "frames": [
+            1,
+            23
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": true,
+          "turn_degrees": 0,
+          "travel_m": 1.85,
+          "speed_m_per_s": 2.5227
+        },
+        "Run_InPlace": {
+          "action": "MON_02_broken_mask__Run_InPlace",
+          "frames": [
+            1,
+            23
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": false,
+          "turn_degrees": 0
+        },
+        "Jump": {
+          "action": "MON_02_broken_mask__Jump",
+          "frames": [
+            1,
+            37
+          ],
+          "fps": 30,
+          "loop": false,
+          "planar_root_motion": false,
+          "turn_degrees": 0,
+          "vertical_root_motion": true
+        },
+        "Turn_L90": {
+          "action": "MON_02_broken_mask__Turn_L90",
+          "frames": [
+            1,
+            26
+          ],
+          "fps": 30,
+          "loop": false,
+          "planar_root_motion": false,
+          "turn_degrees": 90
+        },
+        "Turn_R90": {
+          "action": "MON_02_broken_mask__Turn_R90",
+          "frames": [
+            1,
+            26
+          ],
+          "fps": 30,
+          "loop": false,
+          "planar_root_motion": false,
+          "turn_degrees": -90
+        }
+      }
+    },
+    {
+      "monster_kind": 3,
+      "id": "last_transmitter",
+      "name_ko": "마지막 송신자",
+      "boss": true,
+      "collection": "MON_03_last_transmitter",
+      "armature_object": "RIG_MON_03_last_transmitter",
+      "locomotion": "hover",
+      "parts": [
+        {
+          "mesh": "MON_03_last_transmitter_transmitter_hull",
+          "bone": "body",
+          "triangles": 500
+        },
+        {
+          "mesh": "MON_03_last_transmitter_optical_core",
+          "bone": "lens",
+          "triangles": 268
+        },
+        {
+          "mesh": "MON_03_last_transmitter_antenna_L",
+          "bone": "antenna.L",
+          "triangles": 100
+        },
+        {
+          "mesh": "MON_03_last_transmitter_antenna_R",
+          "bone": "antenna.R",
+          "triangles": 100
+        },
+        {
+          "mesh": "MON_03_last_transmitter_suspension_pod",
+          "bone": "pod",
+          "triangles": 196
+        },
+        {
+          "mesh": "MON_03_last_transmitter_orbit_shard_01",
+          "bone": "debris.01",
+          "triangles": 36
+        },
+        {
+          "mesh": "MON_03_last_transmitter_orbit_shard_02",
+          "bone": "debris.02",
+          "triangles": 36
+        },
+        {
+          "mesh": "MON_03_last_transmitter_orbit_shard_03",
+          "bone": "debris.03",
+          "triangles": 36
+        },
+        {
+          "mesh": "MON_03_last_transmitter_orbit_shard_04",
+          "bone": "debris.04",
+          "triangles": 36
+        },
+        {
+          "mesh": "MON_03_last_transmitter_orbit_shard_05",
+          "bone": "debris.05",
+          "triangles": 36
+        }
+      ],
+      "animations": {
+        "Idle": {
+          "action": "MON_03_last_transmitter__Idle",
+          "frames": [
+            1,
+            61
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": false,
+          "turn_degrees": 0
+        },
+        "Run": {
+          "action": "MON_03_last_transmitter__Run",
+          "frames": [
+            1,
+            34
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": true,
+          "turn_degrees": 0,
+          "travel_m": 1.15,
+          "speed_m_per_s": 1.0455
+        },
+        "Run_InPlace": {
+          "action": "MON_03_last_transmitter__Run_InPlace",
+          "frames": [
+            1,
+            34
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": false,
+          "turn_degrees": 0
+        },
+        "Jump": {
+          "action": "MON_03_last_transmitter__Jump",
+          "frames": [
+            1,
+            49
+          ],
+          "fps": 30,
+          "loop": false,
+          "planar_root_motion": false,
+          "turn_degrees": 0,
+          "vertical_root_motion": true
+        },
+        "Turn_L90": {
+          "action": "MON_03_last_transmitter__Turn_L90",
+          "frames": [
+            1,
+            43
+          ],
+          "fps": 30,
+          "loop": false,
+          "planar_root_motion": false,
+          "turn_degrees": 90
+        },
+        "Turn_R90": {
+          "action": "MON_03_last_transmitter__Turn_R90",
+          "frames": [
+            1,
+            43
+          ],
+          "fps": 30,
+          "loop": false,
+          "planar_root_motion": false,
+          "turn_degrees": -90
+        }
+      }
+    }
+  ],
+  "npc_rig": {
+    "armature_object": "RIG_NPC_Template",
+    "root_bone": "root",
+    "pose_space": "+Z up, -Y forward",
+    "bind": "All modular meshes share the same rest pose and matching armature vertex groups.",
+    "animations": {
+      "Idle": {
+        "action": "NPC__Idle",
+        "frames": [
+          1,
+          61
+        ],
+        "fps": 30,
+        "loop": true,
+        "planar_root_motion": false,
+        "turn_degrees": 0
+      },
+      "Run": {
+        "action": "NPC__Run",
+        "frames": [
+          1,
+          25
+        ],
+        "fps": 30,
+        "loop": true,
+        "planar_root_motion": true,
+        "turn_degrees": 0,
+        "travel_m": 1.29,
+        "speed_m_per_s": 1.6125
+      },
+      "Run_InPlace": {
+        "action": "NPC__Run_InPlace",
+        "frames": [
+          1,
+          25
+        ],
+        "fps": 30,
+        "loop": true,
+        "planar_root_motion": false,
+        "turn_degrees": 0
+      },
+      "Jump": {
+        "action": "NPC__Jump",
+        "frames": [
+          1,
+          38
+        ],
+        "fps": 30,
+        "loop": false,
+        "planar_root_motion": false,
+        "turn_degrees": 0,
+        "vertical_root_motion": true
+      },
+      "Turn_L90": {
+        "action": "NPC__Turn_L90",
+        "frames": [
+          1,
+          31
+        ],
+        "fps": 30,
+        "loop": false,
+        "planar_root_motion": false,
+        "turn_degrees": 90
+      },
+      "Turn_R90": {
+        "action": "NPC__Turn_R90",
+        "frames": [
+          1,
+          31
+        ],
+        "fps": 30,
+        "loop": false,
+        "planar_root_motion": false,
+        "turn_degrees": -90
+      }
+    }
+  },
+  "animation_review": {
+    "scenes": [
+      "05 | NPC Motion",
+      "06 | Lumia Monsters"
+    ],
+    "timeline_markers": {
+      "Idle": 1,
+      "Run_InPlace": 27,
+      "Jump": 96,
+      "Turn": 155
+    },
+    "note": "Frames include a duplicate loop endpoint. Floating monsters use a glide and lift instead of footstep locomotion."
+  }
+}

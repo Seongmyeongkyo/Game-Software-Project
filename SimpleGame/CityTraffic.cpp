@@ -246,10 +246,27 @@ namespace prototype
                 const auto position = WorldPosition();
                 SceneDrawing drawing(context);
                 const VehiclePose pose{drawing, position.x, position.y, m_Forward.x, m_Forward.y};
+                const auto foot = drawing.Iso(position.x, position.y);
+                const double yaw = std::atan2(m_Forward.x, -m_Forward.y);
+                const auto* model = context.renderer.Models().Find("world:" + Name());
+                if (m_Kind == VehicleKind::AirTaxi)
+                {
+                    DrawTrail(context.renderer, pose, position);
+                }
+                const float size = m_Kind == VehicleKind::AirTaxi
+                                       ? .42f
+                                       : (m_Kind == VehicleKind::AirCleaner ? .62f : .85f);
+                const double rotorSpeed = m_Kind == VehicleKind::DeliveryDrone ? 16 : 3.5;
+                if (context.renderer.DrawModel(
+                        model,
+                        foot,
+                        {{size, size, size}, yaw, {}, 0, 1, m_Time * rotorSpeed + m_Phase}))
+                {
+                    return;
+                }
                 switch (m_Kind)
                 {
                 case VehicleKind::AirTaxi:
-                    DrawTrail(context.renderer, pose, position);
                     DrawAirTaxi(context.renderer, pose, m_Seed);
                     break;
                 case VehicleKind::DeliveryDrone:

@@ -20,6 +20,7 @@ namespace prototype
         landmarks.Spawn<DecorationActor>("bench-north", DecorationKind::Bench)
             .SetPosition(-1.25, 3);
         landmarks.Spawn<DecorationActor>("bench-south", DecorationKind::Bench).SetPosition(3, -4);
+        landmarks.Spawn<DecorationActor>("taxi-pad", DecorationKind::TaxiPad).SetPosition(3.5, 3.5);
         Graph().Root().Spawn<CityTraffic>();
         PlaceQuestActors();
     }

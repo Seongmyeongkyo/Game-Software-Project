@@ -245,21 +245,38 @@ namespace prototype
                 const float scale = .88f + float((m_Seed >> 19) % 15) * .015f;
                 const Model model{base, Palettes[m_Palette], scale, m_Opacity};
                 const double time = context.view.time + (m_Seed % 512) / 73.;
-                switch (m_Kind)
+                constexpr art::Point sizes[] = {{1.08f, .88f, 1.43f},
+                                                {.88f, .76f, .91f},
+                                                {.86f, .78f, 1.03f},
+                                                {.78f, .64f, .28f},
+                                                {1.18f, .96f, 1.47f}};
+                auto importedFoot = base;
+                if (m_Kind == SceneryKind::FloatingArchive)
                 {
-                case SceneryKind::EchoTree:
-                case SceneryKind::Grove:
-                    DrawEchoTree(renderer, model, m_Seed, time);
-                    break;
-                case SceneryKind::CrystalCluster:
-                    DrawCrystal(renderer, model, m_Seed, time);
-                    break;
-                case SceneryKind::FloatingArchive:
-                    DrawArchive(renderer, model, time);
-                    break;
-                case SceneryKind::LowGrowth:
-                    DrawLowGrowth(renderer, model, m_Seed, time);
-                    break;
+                    importedFoot.y -= 2.f * float(std::sin(time * 1.5));
+                }
+                if (!renderer.DrawFittedModel("world:" + Name(),
+                                              importedFoot,
+                                              sizes[static_cast<size_t>(m_Kind)],
+                                              0,
+                                              m_Opacity))
+                {
+                    switch (m_Kind)
+                    {
+                    case SceneryKind::EchoTree:
+                    case SceneryKind::Grove:
+                        DrawEchoTree(renderer, model, m_Seed, time);
+                        break;
+                    case SceneryKind::CrystalCluster:
+                        DrawCrystal(renderer, model, m_Seed, time);
+                        break;
+                    case SceneryKind::FloatingArchive:
+                        DrawArchive(renderer, model, time);
+                        break;
+                    case SceneryKind::LowGrowth:
+                        DrawLowGrowth(renderer, model, m_Seed, time);
+                        break;
+                    }
                 }
 
                 if (m_Kind == SceneryKind::Grove && context.state.quests.GroveDecorated())

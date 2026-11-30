@@ -96,6 +96,9 @@
     <ClInclude Include="LumiaScenery.h">
         <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="BlenderAssets.h">
+        <Filter>헤더 파일</Filter>
+    </ClInclude>
     <ClInclude Include="LumiaLevel.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -180,6 +183,12 @@
         <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="LumiaScenery.cpp">
+        <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="BlenderAssets.cpp">
+        <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="ModelDrawing.cpp">
         <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="LumiaLevel.cpp">

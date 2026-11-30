@@ -9,6 +9,28 @@ namespace prototype
 {
     using namespace layout;
 
+    namespace
+    {
+        const char* QuestModelName(echo::QuestTarget target)
+        {
+            switch (target)
+            {
+            case echo::QuestTarget::Mion:
+                return "quest:Mion";
+            case echo::QuestTarget::Doyun:
+                return "quest:Doyun";
+            case echo::QuestTarget::Yunseo:
+                return "quest:Yunseo";
+            case echo::QuestTarget::Ihyeon:
+                return "quest:Ihyeon";
+            case echo::QuestTarget::Harin:
+                return "quest:Harin";
+            default:
+                return "";
+            }
+        }
+    } // namespace
+
     Vec2 SceneDrawing::Iso(double x, double y, float z)
     {
         return Project(x, y, view->cameraX, view->cameraY, z);
@@ -320,6 +342,15 @@ namespace prototype
     void SceneDrawing::QuestNpc(const echo::QuestAnchor& anchor)
     {
         const Vec2 p = Iso(anchor.x, anchor.y);
+        if (draw->DrawModel(draw->Models().Find(QuestModelName(anchor.target)),
+                            p,
+                            {{.86f, .86f, .86f},
+                             3 * Pi / 4,
+                             "Idle",
+                             view->time + static_cast<int>(anchor.target)}))
+        {
+            return;
+        }
         Character(anchor.x, anchor.y, QuestColor(anchor.target), false);
 
         if (anchor.target == echo::QuestTarget::Mion)
@@ -361,54 +392,79 @@ namespace prototype
         const Vec2 p = Iso(anchor.x, anchor.y);
         const Color color = QuestColor(anchor.target);
 
-        if (anchor.npc && anchor.target != echo::QuestTarget::Harin)
+        const bool active = game->quests.Tracked().target == anchor.target;
+        bool harinDormant = false;
+        if (anchor.target == echo::QuestTarget::Harin && !game->quests.LinksDisabled() && !active)
         {
+            const auto chapters = game->quests.Entries(0);
+            harinDormant = chapters.size() <= 4 || chapters[4].progress == 0;
+        }
+        if (anchor.npc && !harinDormant)
+        {
+            if (anchor.target == echo::QuestTarget::Doyun)
+            {
+                draw->DrawFittedModel("world:Doyun",
+                                      Iso(anchor.x - 1.0, anchor.y - 1.0),
+                                      {1.55f, .8f, 1.30f},
+                                      Pi);
+            }
             QuestNpc(anchor);
         }
         else if (anchor.target == echo::QuestTarget::Trace)
         {
-            Ring(p.x, p.y, 23, 9, 1, C(0x96D7CB, .55f));
-            draw->Circle(p.x, p.y - 19, 7, C(0xB8E9D4, .24f).Emissive(.5f));
-            draw->Circle(p.x, p.y - 19, 3, C(0xB8E9D4).Emissive(.8f));
+            if (!draw->DrawFittedModel("world:Trace", p, {.85f, .58f, .96f}, Pi))
+            {
+                Ring(p.x, p.y, 23, 9, 1, C(0x96D7CB, .55f));
+                draw->Circle(p.x, p.y - 19, 7, C(0xB8E9D4, .24f).Emissive(.5f));
+                draw->Circle(p.x, p.y - 19, 3, C(0xB8E9D4).Emissive(.8f));
+            }
         }
         else if (anchor.target == echo::QuestTarget::Photo)
         {
-            Poly({Vec2(p.x - 10, p.y - 30),
-                  Vec2(p.x + 11, p.y - 27),
-                  Vec2(p.x + 9, p.y - 5),
-                  Vec2(p.x - 12, p.y - 8)},
-                 C(0xDDD5C7));
-            draw->Rect(p.x - 7, p.y - 26, 14, 13, C(0x718795));
-            draw->Circle(p.x - 3, p.y - 21, 2, C(0xB6C3BC));
-            draw->Circle(p.x + 3, p.y - 21, 2, C(0xB6C3BC));
+            if (!draw->DrawFittedModel("world:Photo", {p.x, p.y - 12}, {.44f, .35f, .39f}, Pi))
+            {
+                Poly({Vec2(p.x - 10, p.y - 30),
+                      Vec2(p.x + 11, p.y - 27),
+                      Vec2(p.x + 9, p.y - 5),
+                      Vec2(p.x - 12, p.y - 8)},
+                     C(0xDDD5C7));
+                draw->Rect(p.x - 7, p.y - 26, 14, 13, C(0x718795));
+                draw->Circle(p.x - 3, p.y - 21, 2, C(0xB6C3BC));
+                draw->Circle(p.x + 3, p.y - 21, 2, C(0xB6C3BC));
+            }
         }
         else if (anchor.target != echo::QuestTarget::Grove)
         {
-            Ellipse(p.x, p.y + 1, 21, 8, C(0x06121D, .5f));
-            draw->Line(p, Vec2(p.x, p.y - 22), 5, C(0x486275));
-            draw->RoundedRect(p.x - 19, p.y - 50, 38, 28, 3, C(0x304D60));
-            draw->Rect(p.x - 15, p.y - 46, 30, 19, C(0x142F40));
-            draw->Line(Vec2(p.x - 11, p.y - 39), Vec2(p.x + 10, p.y - 39), 1, color);
-            draw->Line(Vec2(p.x - 11, p.y - 34), Vec2(p.x + 5, p.y - 34), 1, color);
-
-            if (anchor.target == echo::QuestTarget::Harin)
+            const char* key = anchor.target == echo::QuestTarget::Signal  ? "world:Signal"
+                              : anchor.target == echo::QuestTarget::Harin ? "world:Harin"
+                              : anchor.target == echo::QuestTarget::PrivateLogs
+                                  ? "world:PrivateLogs"
+                                  : "world:Control";
+            if (!draw->DrawFittedModel(key, p, {.78f, .70f, 1.06f}, Pi))
             {
-                draw->Circle(p.x, p.y - 40, 5, C(0xC9C9B2));
-                draw->RoundedRect(p.x - 7, p.y - 34, 14, 8, 3, C(0x8EAAA2));
+                Ellipse(p.x, p.y + 1, 21, 8, C(0x06121D, .5f));
+                draw->Line(p, Vec2(p.x, p.y - 22), 5, C(0x486275));
+                draw->RoundedRect(p.x - 19, p.y - 50, 38, 28, 3, C(0x304D60));
+                draw->Rect(p.x - 15, p.y - 46, 30, 19, C(0x142F40));
+                draw->Line(Vec2(p.x - 11, p.y - 39), Vec2(p.x + 10, p.y - 39), 1, color);
+                draw->Line(Vec2(p.x - 11, p.y - 34), Vec2(p.x + 5, p.y - 34), 1, color);
+
+                if (anchor.target == echo::QuestTarget::Harin)
+                {
+                    draw->Circle(p.x, p.y - 40, 5, C(0xC9C9B2));
+                    draw->RoundedRect(p.x - 7, p.y - 34, 14, 8, 3, C(0x8EAAA2));
+                }
             }
         }
 
-        const bool active = game->quests.Tracked().target == anchor.target;
-        const float labelY =
-            p.y - (anchor.npc || anchor.target == echo::QuestTarget::Grove ? 78.0f : 65.0f);
+        const float labelY = p.y
+                             - (anchor.npc && !harinDormant
+                                    ? 96.f
+                                    : (anchor.target == echo::QuestTarget::Grove ? 78.f : 65.f));
         std::wstring name = anchor.name;
-        if (anchor.target == echo::QuestTarget::Harin && !game->quests.LinksDisabled() && !active)
+        if (harinDormant)
         {
-            const auto chapters = game->quests.Entries(0);
-            if (chapters.size() <= 4 || chapters[4].progress == 0)
-            {
-                name = L"응답 없는 송신기";
-            }
+            name = L"응답 없는 송신기";
         }
         const float nameWidth = static_cast<float>(name.size()) * 6.4f;
         Label(p.x - nameWidth, labelY, name, 13, color, 600);
@@ -439,23 +495,34 @@ namespace prototype
     void SceneDrawing::Portal(double x, double y)
     {
         Vec2 p = Iso(x, y);
-        Box(x, y, 1.1, .7, 8, C(game->realm ? 0x437B80 : 0x536784));
-        Ellipse(p.x, p.y - 45, 24, 42, C(0x70DBC9, .12f));
-        Ring(p.x, p.y - 45, 25, 42, 3, C(0x70DBC9, .8f).Emissive(2.2f));
-        Ring(p.x, p.y - 45, 31, 49, 1, C(0xC3A5EE, .4f).Emissive(1.0f));
-        for (int i = 0; i < 5; ++i)
+        if (!draw->DrawFittedModel("world:portal", p, {1.30f, .80f, 1.90f}, Pi))
         {
-            float a = float(view->time * .6 + i * 1.3);
-            draw->Circle(p.x + std::cos(a) * 26,
-                         p.y - 45 + std::sin(a) * 43,
-                         2,
-                         C(0xD2FFF0).Emissive(2.5f));
+            Box(x, y, 1.1, .7, 8, C(game->realm ? 0x437B80 : 0x536784));
+            Ellipse(p.x, p.y - 45, 24, 42, C(0x70DBC9, .12f));
+            Ring(p.x, p.y - 45, 25, 42, 3, C(0x70DBC9, .8f).Emissive(2.2f));
+            Ring(p.x, p.y - 45, 31, 49, 1, C(0xC3A5EE, .4f).Emissive(1.0f));
+            for (int i = 0; i < 5; ++i)
+            {
+                float a = float(view->time * .6 + i * 1.3);
+                draw->Circle(p.x + std::cos(a) * 26,
+                             p.y - 45 + std::sin(a) * 43,
+                             2,
+                             C(0xD2FFF0).Emissive(2.5f));
+            }
         }
         Label(p.x - 37, p.y + 13, game->realm ? L"도시로 연결" : L"LUMIA 접속", 12, C(0xA7E5DD));
     }
 
     void SceneDrawing::Cafe(double x, double y)
     {
+        if (draw->DrawFittedModel(
+                "world:PostOffice",
+                Iso(x, y),
+                {float(CafeRoofWidth), float(CafeRoofDepth), CafeRoofHeight / 48.f},
+                Pi))
+        {
+            return;
+        }
         Box(x, y, CafeWidth, CafeDepth, CafeWallHeight, C(0x42586E));
         Box(x,
             y,
@@ -513,12 +580,20 @@ namespace prototype
         }
         Vec2 p = Iso(x, y);
         bool found = game->HasDiscovery(game->realm, cx, cy);
-        Box(x, y, .45, .45, 16, C(found ? 0x47697B : (game->realm ? 0x547F89 : 0x87776F)));
-        Ring(p.x, p.y - 27, 12, 5, 1, C(found ? 0x9CAEB9 : 0xE7C68C, .8f));
-        draw->Circle(p.x,
-                     p.y - 31 + float(std::sin(view->time * 2) * 3),
-                     3,
-                     C(found ? 0x9CAEB9 : 0xFFE5AA).Emissive(found ? .35f : 2.0f));
+        if (game->realm != 1
+            || !draw->DrawFittedModel("world:discovery",
+                                      p,
+                                      {.49f, .47f, .65f},
+                                      Pi,
+                                      found ? .6f : 1.f))
+        {
+            Box(x, y, .45, .45, 16, C(found ? 0x47697B : (game->realm ? 0x547F89 : 0x87776F)));
+            Ring(p.x, p.y - 27, 12, 5, 1, C(found ? 0x9CAEB9 : 0xE7C68C, .8f));
+            draw->Circle(p.x,
+                         p.y - 31 + float(std::sin(view->time * 2) * 3),
+                         3,
+                         C(found ? 0x9CAEB9 : 0xFFE5AA).Emissive(found ? .35f : 2.0f));
+        }
         if (Distance(game->x, game->y, x, y) < 2.4)
         {
             Label(p.x - 68,
@@ -557,6 +632,10 @@ namespace prototype
     {
         const bool lumia = game->realm == 1;
         const Vec2 center = Iso(x, y);
+        if (lumia)
+        {
+            draw->DrawFittedModel("world:hub", center, {5.55f, 5.55f, .26f}, 0, .78f);
+        }
         const float rx = lumia ? 190.07f : 104.f;
         const float ry = lumia ? 95.04f : 52.f;
         Ring(center.x, center.y, rx, ry, 1, C(lumia ? 0x87D5C6 : 0xD0BFA4, .5f));
@@ -570,6 +649,7 @@ namespace prototype
     void SceneDrawing::Arena(double x, double y)
     {
         const Vec2 arena = Iso(x, y);
+        draw->DrawFittedModel("world:boss-arena", arena, {6.0f, 6.0f, .30f}, 0, .68f);
         Ring(arena.x, arena.y, 180, 90, 1.5f, C(0xB493CF, .38f).Emissive(.25f));
         Ring(arena.x, arena.y, 170, 85, 1, C(0xB493CF, .16f));
         Label(arena.x - 62, arena.y + 93, L"송신탑의 잔향 · 보스", 12, C(0xB3A4CA));
@@ -585,13 +665,18 @@ namespace prototype
     void SceneDrawing::Sea(double x, double y)
     {
         const Vec2 p = Iso(x, y);
-        SeaAvatar(p);
-        Label(p.x - 13, p.y - 78, L"세아", 14, C(0xE6D5EE));
+        if (!draw->DrawModel(draw->Models().Find("quest:Sea"),
+                             p,
+                             {{.86f, .86f, .86f}, 3 * Pi / 4, "Idle", view->time}))
+        {
+            SeaAvatar(p);
+        }
+        Label(p.x - 13, p.y - 96, L"세아", 14, C(0xE6D5EE));
         if (game->quests.Tracked().target == echo::QuestTarget::Sea)
         {
             Ring(p.x, p.y + 3, 20, 8, 1.5f, C(0xF0D18B, .8f));
-            draw->Circle(p.x, p.y - 94, 7, C(0xF0D18B));
-            Label(p.x - 2, p.y - 102, L"!", 12, C(0x273241), 700);
+            draw->Circle(p.x, p.y - 111, 7, C(0xF0D18B));
+            Label(p.x - 2, p.y - 119, L"!", 12, C(0x273241), 700);
         }
         if (Distance(game->x, game->y, x, y) < 2)
         {

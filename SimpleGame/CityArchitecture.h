@@ -13,6 +13,8 @@ namespace prototype
 
     private:
         uint32_t m_Seed;
+        const char* m_ModelKey;
+        float m_RoofHeight;
     };
 
     void AddPostOfficeHologram(Actor& building);
