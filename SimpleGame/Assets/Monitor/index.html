@@ -203,7 +203,8 @@
       }));
       const player = data.player;
       const world = data.worlds.find(item => item.id === player.world_id);
-      const meta = `${world?.name ?? ''} · ${screens[data.screen] ?? data.screen} · 공명 Lv.${player.level}`;
+      const danger = player.danger_level == null ? '' : ` · 위험도 ${format.format(player.danger_level)}`;
+      const meta = `${world?.name ?? ''} · ${screens[data.screen] ?? data.screen} · 공명 Lv.${player.level}${danger}`;
       const card = byId('player');
       const title = node('div', undefined, 'row');
       title.append(node('strong', meta), node('span', data.broadcasting ? '방송 중' : '방송 대기', 'pill'));

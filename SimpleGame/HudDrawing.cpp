@@ -225,9 +225,7 @@ namespace prototype
         Label(557,
               63,
               lumia ? L"잔향 정원 · 위험도 "
-                          + std::to_wstring(
-                              echo::CombatWorld::ZoneLevel(int(std::floor(game->x / 12)),
-                                                           int(std::floor(game->y / 12))))
+                          + std::to_wstring(game->combat.DangerAt(game->x, game->y))
                     : L"2050  ·  해온시 달빛 지구",
               10,
               C(0x8CA7B8));

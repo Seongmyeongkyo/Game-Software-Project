@@ -258,7 +258,16 @@ MonitorSnapshot MakeMonitorSnapshot(const echo::GameState& state,
         << ",\"y\":" << state.y << ",\"level\":" << state.combat.growth.level
         << ",\"health\":" << state.combat.health
         << ",\"max_health\":" << state.combat.Stats().maxHealth << ",\"deaths\":" << state.deaths
-        << "},\"tracked_quest\":{\"title\":";
+        << ",\"danger_level\":";
+    if (snapshot.inLumia)
+    {
+        out << state.combat.DangerAt(state.x, state.y);
+    }
+    else
+    {
+        out << "null";
+    }
+    out << "},\"tracked_quest\":{\"title\":";
     JsonText(out, tracked.title);
     out << ",\"objective\":";
     JsonText(out, tracked.objective);

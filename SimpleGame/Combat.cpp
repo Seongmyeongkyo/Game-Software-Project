@@ -36,6 +36,15 @@ namespace
         return (Zigzag(zoneX) << 25) | (Zigzag(zoneY) << 3) | uint64_t(slot + 1);
     }
 
+    float MonsterAttackDamage(const echo::Monster& monster)
+    {
+        const int zoneLevel = echo::CombatWorld::ZoneLevel(monster.zoneX, monster.zoneY);
+        const int adaptation = std::max(0, monster.level - zoneLevel);
+        return monster.boss
+                   ? 18.0f + 3.0f * (zoneLevel - 1) + .8f * adaptation
+                   : 8.0f + 2.0f * monster.kind + 1.5f * (zoneLevel - 1) + .45f * adaptation;
+    }
+
     void RecordProjectileTrail(echo::Projectile& projectile)
     {
         constexpr double spacing = 0.08;
@@ -104,9 +113,22 @@ namespace echo
         return int(std::clamp(1.0 + std::floor(distance * 0.75), 1.0, 50.0));
     }
 
-    float CombatWorld::MonsterBaseHealth(const Monster& monster)
+    int CombatWorld::MonsterLevelBonus() const
     {
-        const int levelBonus = monster.level - 1;
+        return std::clamp(growth.level, 1, MaximumLevel) - 1 + std::clamp(growth.focusRank, 0, 30)
+               + std::clamp(growth.vitalityRank, 0, 20);
+    }
+
+    int CombatWorld::DangerAt(double x, double y) const
+    {
+        const int zoneX = static_cast<int>(std::floor(x / CombatZoneSize));
+        const int zoneY = static_cast<int>(std::floor(y / CombatZoneSize));
+        return ZoneLevel(zoneX, zoneY) + MonsterLevelBonus();
+    }
+
+    float CombatWorld::MonsterBaseHealth(const Monster& monster, int zoneLevel)
+    {
+        const int levelBonus = zoneLevel - 1;
         return monster.boss ? 140.0f + 24.0f * levelBonus
                             : 32.0f + 8.0f * monster.kind + 11.0f * levelBonus;
     }
@@ -118,18 +140,22 @@ namespace echo
         const float damageRate =
             (current.damage / baseline.damage) * (baseline.cooldown / current.cooldown);
         const float response = boss ? 0.70f : 0.50f;
-        return 1.0f + (damageRate - 1.0f) * response;
+        const float vitalityScale = 1.0f + .02f * std::clamp(growth.vitalityRank, 0, 20);
+        return (1.0f + (damageRate - 1.0f) * response) * vitalityScale;
     }
 
-    void CombatWorld::RefreshMonsterHealth()
+    void CombatWorld::RefreshMonsterStats()
     {
+        const int adaptation = MonsterLevelBonus();
         const float normalScale = MonsterHealthScale(false);
         const float bossScale = MonsterHealthScale(true);
 
         for (Monster& monster : monsters)
         {
+            const int zoneLevel = ZoneLevel(monster.zoneX, monster.zoneY);
+            monster.level = zoneLevel + adaptation;
             const float maximum =
-                MonsterBaseHealth(monster) * (monster.boss ? bossScale : normalScale);
+                MonsterBaseHealth(monster, zoneLevel) * (monster.boss ? bossScale : normalScale);
             if (maximum == monster.maxHealth)
             {
                 continue;
@@ -173,6 +199,7 @@ namespace echo
         const int centerY = int(std::floor(py / CombatZoneSize));
         const double offsetsX[] = {3.0, 4.0, 5.0, BossHomeOffsetX};
         const double offsetsY[] = {1.5, -1.0, 2.0, BossHomeOffsetY};
+        const int adaptation = MonsterLevelBonus();
         const float normalScale = MonsterHealthScale(false);
         const float bossScale = MonsterHealthScale(true);
 
@@ -214,6 +241,7 @@ namespace echo
                     continue;
                 }
 
+                const int zoneLevel = ZoneLevel(zx, zy);
                 for (int slot = 0; slot < 4; ++slot)
                 {
                     Monster monster;
@@ -222,14 +250,14 @@ namespace echo
                     monster.zoneY = zy;
                     monster.slot = slot;
                     monster.kind = slot;
-                    monster.level = ZoneLevel(zx, zy);
+                    monster.level = zoneLevel + adaptation;
                     monster.boss = slot == 3;
                     monster.homeX = zx * CombatZoneSize + offsetsX[slot];
                     monster.homeY = zy * CombatZoneSize + offsetsY[slot];
                     monster.x = monster.homeX;
                     monster.y = monster.homeY;
-                    monster.maxHealth =
-                        MonsterBaseHealth(monster) * (monster.boss ? bossScale : normalScale);
+                    monster.maxHealth = MonsterBaseHealth(monster, zoneLevel)
+                                        * (monster.boss ? bossScale : normalScale);
                     monster.health = monster.maxHealth;
                     monster.attackTimer = 1.0f;
                     monsters.push_back(monster);
@@ -264,11 +292,12 @@ namespace echo
 
         if (growth.level > previousLevel)
         {
-            RefreshMonsterHealth();
+            RefreshMonsterStats();
             health =
                 std::min(Stats().maxHealth, health + Stats().maxHealth - previousMaximum + 20.0f);
             announcement = L"공명 레벨 " + std::to_wstring(growth.level)
-                           + L" · 잔향탄 위력·공격 속도·생명력이 성장했습니다.";
+                           + L" · 위력·공격 속도·생명력 증가 · 루미아 위험도 +"
+                           + std::to_wstring(growth.level - previousLevel);
         }
         dirty = true;
     }
@@ -304,10 +333,10 @@ namespace echo
         monster.attackTimer = 0.0f;
         monster.respawnTimer = monster.boss ? 0.0f : 25.0f;
         growth.kills = AddBounded(growth.kills, 1);
+        const int zoneLevel = ZoneLevel(monster.zoneX, monster.zoneY);
         const int experience =
-            monster.boss ? 110 + monster.level * 10 : 16 + monster.kind * 4 + monster.level * 2;
-        const int fragments =
-            monster.boss ? 25 + monster.level * 4 : 3 + monster.kind + monster.level;
+            monster.boss ? 110 + zoneLevel * 10 : 16 + monster.kind * 4 + zoneLevel * 2;
+        const int fragments = monster.boss ? 25 + zoneLevel * 4 : 3 + monster.kind + zoneLevel;
         announcement =
             MonsterName(monster.kind) + L" 정화 · 공명 경험 +" + std::to_wstring(experience);
         AddExperience(experience);
@@ -346,8 +375,8 @@ namespace echo
             }
             growth.fragments -= cost;
             ++growth.focusRank;
-            RefreshMonsterHealth();
-            announcement = L"잔향탄 조율 강화 · 잔향탄 위력이 오르고 공격 간격이 짧아집니다.";
+            RefreshMonsterStats();
+            announcement = L"잔향탄 조율 강화 · 위력·공격 속도 증가 · 루미아 위험도 +1";
         }
         else if (index == 2)
         {
@@ -377,8 +406,9 @@ namespace echo
             }
             growth.cores -= cost;
             ++growth.vitalityRank;
+            RefreshMonsterStats();
             health = std::min(Stats().maxHealth, health + 15.0f);
-            announcement = L"기억 그릇 강화 · 최대 생명력이 15 증가했습니다.";
+            announcement = L"기억 그릇 강화 · 최대 생명력 +15 · 루미아 위험도 +1";
         }
         else
         {
@@ -612,7 +642,7 @@ namespace echo
                 {
                     if (distance < BossPulseRadius)
                     {
-                        hurtPlayer(18.0f + 3.0f * (monster.level - 1));
+                        hurtPlayer(MonsterAttackDamage(monster));
                     }
                     monster.attackTimer = 3.8f;
                 }
@@ -628,7 +658,7 @@ namespace echo
 
             if (!monster.boss && distance < 0.8 && monster.attackTimer <= 0.0f)
             {
-                hurtPlayer(8.0f + 2.0f * monster.kind + 1.5f * (monster.level - 1));
+                hurtPlayer(MonsterAttackDamage(monster));
                 monster.attackTimer = 1.1f;
                 dirty = true;
             }

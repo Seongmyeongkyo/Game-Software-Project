@@ -387,7 +387,13 @@ namespace prototype
               26,
               C(0xE4EEE9),
               700);
-        Label(198, 194, L"플레이어 중심 좌우·상하 ±24칸", 14, C(0xAFC2D0));
+        std::wstring bounds = L"플레이어 중심 좌우·상하 ±24칸";
+        if (game->realm == 1)
+        {
+            bounds +=
+                L"  ·  현재 위험도 " + std::to_wstring(game->combat.DangerAt(game->x, game->y));
+        }
+        Label(198, 194, bounds, 14, C(0xAFC2D0));
         Label(1108, 155, L"[M / ESC] 닫기", 14, C(0xAFC2D0));
         DrawTerrain(*draw, map);
         DrawWaypoints(*draw, map, *graph);

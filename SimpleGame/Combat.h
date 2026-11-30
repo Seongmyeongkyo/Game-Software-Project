@@ -118,9 +118,11 @@ namespace echo
         CombatStats Stats() const;
         int RequiredXP() const;
         static int ZoneLevel(int zx, int zy);
-        static float MonsterBaseHealth(const Monster& monster);
+        int MonsterLevelBonus() const;
+        int DangerAt(double x, double y) const;
+        static float MonsterBaseHealth(const Monster& monster, int zoneLevel);
         float MonsterHealthScale(bool boss) const;
-        void RefreshMonsterHealth();
+        void RefreshMonsterStats();
         CombatOutcome Update(double dt,
                              double playerX,
                              double playerY,

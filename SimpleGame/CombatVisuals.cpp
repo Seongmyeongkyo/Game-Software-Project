@@ -619,13 +619,11 @@ namespace combat_visuals
              11.0f,
              C(0x819FB0));
 
-        const int zoneX = static_cast<int>(std::floor(playerX / 12.0));
-        const int zoneY = static_cast<int>(std::floor(playerY / 12.0));
         Text(renderer,
              847.0f,
              162.0f,
-             L"위험도 " + std::to_wstring(echo::CombatWorld::ZoneLevel(zoneX, zoneY))
-                 + L"  ·  처치 " + std::to_wstring(growth.kills),
+             L"위험도 " + std::to_wstring(combat.DangerAt(playerX, playerY)) + L"  ·  처치 "
+                 + std::to_wstring(growth.kills),
              12.0f,
              C(0xCBB8B7));
 
