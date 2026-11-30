@@ -20,6 +20,8 @@ namespace prototype
         constexpr double CafeDepth = 1.5;
         constexpr double CafeRoofWidth = 2.8;
         constexpr double CafeRoofDepth = 1.7;
+        constexpr float CafeWallHeight = 70;
+        constexpr float CafeRoofHeight = 77;
         constexpr double LotSize = 2 * LotTileRadius + 1;
         constexpr double PlayerClearance = .12;
         static_assert(BuildingWidth < LotSize && BuildingDepth < LotSize,

@@ -50,7 +50,6 @@ namespace prototype
         Color QuestColor(echo::QuestTarget target);
         void QuestNpc(const echo::QuestAnchor& anchor);
         void QuestObject(const echo::QuestAnchor& anchor);
-        void Building(double x, double y);
         void Lamp(double x, double y);
         void Tree(double x, double y, uint32_t seed);
         void Crystal(double x, double y, float height = 65);

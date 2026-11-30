@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CityLevel.h"
+#include "CityArchitecture.h"
 #include "CityTraffic.h"
 #include "WorldActors.h"
 #include "WorldLayout.h"
@@ -10,8 +11,9 @@ namespace prototype
         : Level(0)
     {
         auto& landmarks = Group("landmarks");
-        landmarks.Spawn<DecorationActor>("cafe", DecorationKind::Cafe)
-            .SetPosition(layout::CafeX, layout::CafeY);
+        auto& postOffice = landmarks.Spawn<DecorationActor>("cafe", DecorationKind::Cafe);
+        postOffice.SetPosition(layout::CafeX, layout::CafeY);
+        AddPostOfficeHologram(postOffice);
         landmarks.Spawn<DecorationActor>("planter-west", DecorationKind::Planter)
             .SetPosition(-3, -1);
         landmarks.Spawn<DecorationActor>("planter-east", DecorationKind::Planter).SetPosition(3, 2);
@@ -26,7 +28,7 @@ namespace prototype
     {
         if (layout::CityBuildingAt(x, y))
         {
-            cell.Spawn<DecorationActor>("building", DecorationKind::Building).SetDrawDistance(15);
+            cell.Spawn<CityBuilding>(x, y);
         }
         if (layout::Mod(x, 6) == 1 && layout::Mod(y, 6) == 1
             && (std::abs(x) > 3 || std::abs(y) > 3))

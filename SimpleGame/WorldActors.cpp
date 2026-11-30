@@ -55,11 +55,7 @@ namespace prototype
         : Actor(std::move(name)),
           m_Kind(kind)
     {
-        if (kind == DecorationKind::Building)
-        {
-            SetCollider(BuildingWidth * .5, BuildingDepth * .5, PlayerClearance);
-        }
-        else if (kind == DecorationKind::Cafe)
+        if (kind == DecorationKind::Cafe)
         {
             SetCollider(CafeWidth * .5, CafeDepth * .5, PlayerClearance);
         }
@@ -90,9 +86,6 @@ namespace prototype
         const auto p = WorldPosition();
         switch (m_Kind)
         {
-        case DecorationKind::Building:
-            drawing.Building(p.x, p.y);
-            break;
         case DecorationKind::Tree:
             drawing.Tree(p.x, p.y, Hash(int(p.x), int(p.y)));
             break;

@@ -443,35 +443,6 @@ namespace prototype
         }
     }
 
-    void SceneDrawing::Building(double x, double y)
-    {
-        uint32_t seed = Hash(int(x), int(y), 5);
-        float height = 75 + (seed % 4) * 30.f;
-        Color color = C(seed % 3 == 0 ? 0x3D4D6D : (seed % 3 == 1 ? 0x34485B : 0x4B4667));
-        Box(x, y, BuildingWidth, BuildingDepth, height, color);
-        Box(x, y, 1.35, 1.2, 6, Tint(color, 1.17f), height);
-        Box(x - .25, y - .15, .5, .5, 18, C(0x51647B), height + 6);
-        Vec2 b = Iso(x + BuildingWidth * .5, y - BuildingDepth * .5);
-        Vec2 c = Iso(x + BuildingWidth * .5, y + BuildingDepth * .5);
-        Vec2 d = Iso(x - BuildingWidth * .5, y + BuildingDepth * .5);
-        for (int row = 0; row < int(height / 25) - 1; ++row)
-        {
-            for (int col = 0; col < 4; ++col)
-            {
-                float t = (col + .55f) / 4;
-                bool lit = ((Hash(int(x) + row, int(y) + col) >> 2) % 4) != 0;
-                Color light =
-                    lit ? C(seed % 2 ? 0xBDA5D2 : 0xE7BC86, .74f).Emissive(1.1f) : C(0x26374C);
-                Vec2 q(b.x + (c.x - b.x) * t, b.y + (c.y - b.y) * t - 22 - row * 25);
-                Poly({q, Vec2(q.x - 8, q.y + 4), Vec2(q.x - 8, q.y - 5), Vec2(q.x, q.y - 9)},
-                     light);
-                Vec2 u(d.x + (c.x - d.x) * t, d.y + (c.y - d.y) * t - 22 - row * 25);
-                Poly({u, Vec2(u.x + 8, u.y + 4), Vec2(u.x + 8, u.y - 5), Vec2(u.x, u.y - 9)},
-                     Tint(light, .7f));
-            }
-        }
-    }
-
     void SceneDrawing::Lamp(double x, double y)
     {
         Vec2 p = Iso(x, y);
@@ -532,17 +503,26 @@ namespace prototype
 
     void SceneDrawing::Cafe(double x, double y)
     {
-        Box(x, y, CafeWidth, CafeDepth, 70, C(0x57627A));
-        Box(x, y, CafeRoofWidth, CafeRoofDepth, 7, C(0x8E797B), 70);
+        Box(x, y, CafeWidth, CafeDepth, CafeWallHeight, C(0x42586E));
+        Box(x,
+            y,
+            CafeRoofWidth,
+            CafeRoofDepth,
+            CafeRoofHeight - CafeWallHeight,
+            C(0xA19EBA),
+            CafeWallHeight);
+        const auto roofCorner = Iso(x + CafeRoofWidth * .5, y + CafeRoofDepth * .5, CafeRoofHeight);
+        const auto roofWest = Iso(x - CafeRoofWidth * .5, y + CafeRoofDepth * .5, CafeRoofHeight);
+        const auto roofEast = Iso(x + CafeRoofWidth * .5, y - CafeRoofDepth * .5, CafeRoofHeight);
+        const auto roofLight = C(0x9BE5E4, .76f).Emissive(.85f);
+        draw->Line(roofWest, roofCorner, 2, roofLight);
+        draw->Line(roofCorner, roofEast, 2, roofLight);
         Vec2 p = Iso(x + CafeWidth * .5, y + CafeDepth * .5, 27);
         Poly({Vec2(p.x - 62, p.y - 30),
               Vec2(p.x, p.y + 1),
               Vec2(p.x, p.y - 23),
               Vec2(p.x - 62, p.y - 54)},
-             C(0xC9B6A1));
-        Vec2 sign = Iso(x, y, 91);
-        draw->RoundedRect(sign.x - 63, sign.y - 12, 126, 29, 4, C(0x1D2F42));
-        Label(sign.x - 49, sign.y - 9, L"달빛 우체국", 17, C(0xF0D2AD), 600);
+             C(0xC9B6A1, .8f).Emissive(.25f));
         Vec2 table = Iso(x - 1.0, y + 1.2);
         Ellipse(table.x, table.y - 15, 21, 10, C(0xB29580));
         draw->Line(Vec2(table.x, table.y - 15), Vec2(table.x, table.y + 2), 3, C(0x596172));
