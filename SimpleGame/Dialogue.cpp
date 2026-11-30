@@ -274,7 +274,7 @@ namespace
                             222,
                             379,
                             Color(1, 1, 1, alpha),
-                            true,
+                            false,
                             mirror))
         {
             Silhouette(renderer,

@@ -60,6 +60,7 @@ namespace
     int questChoice = -1;
     bool questSceneActive = false;
     std::wstring questCounterpart;
+    std::wstring questLastNpc;
 
     double Distance(double ax, double ay, double bx, double by)
     {
@@ -211,6 +212,7 @@ namespace
         questLineIndex = 0;
         questChoice = -1;
         questCounterpart.clear();
+        questLastNpc.clear();
     }
 
     void OpenDialogue(const std::wstring& text,
@@ -256,6 +258,31 @@ namespace
         view.questsOpen = false;
     }
 
+    std::wstring QuestPortraitPath(const std::wstring& actor)
+    {
+        const std::pair<const wchar_t*, const wchar_t*> portraits[] = {
+            {L"미온", L"Assets/Dialogue/mion.png"},
+            {L"도윤", L"Assets/Dialogue/doyun.png"},
+            {L"윤서", L"Assets/Dialogue/yunseo.png"},
+            {L"이현", L"Assets/Dialogue/ihyeon.png"},
+            {L"하린", L"Assets/Dialogue/harin.png"}};
+
+        for (const auto& portrait : portraits)
+        {
+            const std::wstring name = portrait.first;
+            if (actor.compare(0, name.size(), name) != 0)
+            {
+                continue;
+            }
+            if (actor.size() == name.size() || actor[name.size()] == L' '
+                || actor[name.size()] == L'(' || actor[name.size()] == L'·')
+            {
+                return portrait.second;
+            }
+        }
+        return std::wstring();
+    }
+
     void ShowQuestLine()
     {
         const auto& line = questScene.lines[questLineIndex];
@@ -275,6 +302,15 @@ namespace
         if (speaker != narrative::Speaker::Player)
         {
             questCounterpart = line.speaker;
+            if (speaker == narrative::Speaker::Sea || speaker == narrative::Speaker::Echo
+                || !QuestPortraitPath(line.speaker).empty())
+            {
+                questLastNpc = line.speaker;
+            }
+        }
+        else if (!questLastNpc.empty())
+        {
+            questCounterpart = questLastNpc;
         }
         view.dialogue.Begin(line.text, speaker);
         view.dialogue.speakerLabel = line.speaker;
@@ -290,6 +326,7 @@ namespace
         else
         {
             view.dialogue.customCounterpart = true;
+            view.dialogue.counterpartImage = QuestPortraitPath(questCounterpart);
         }
         view.dialogue.choicesAvailable =
             questScene.hasChoice && questLineIndex + 1 == questScene.lines.size();
