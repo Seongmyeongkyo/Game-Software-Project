@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CityLevel.h"
+#include "CityTraffic.h"
 #include "WorldActors.h"
 #include "WorldLayout.h"
 
@@ -17,6 +18,7 @@ namespace prototype
         landmarks.Spawn<DecorationActor>("bench-north", DecorationKind::Bench)
             .SetPosition(-1.25, 3);
         landmarks.Spawn<DecorationActor>("bench-south", DecorationKind::Bench).SetPosition(3, -4);
+        Graph().Root().Spawn<CityTraffic>();
         PlaceQuestActors();
     }
 

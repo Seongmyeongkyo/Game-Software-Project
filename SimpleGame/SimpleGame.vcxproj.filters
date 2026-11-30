@@ -87,6 +87,9 @@
     <ClInclude Include="CityLevel.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="CityTraffic.h">
+        <Filter>헤더 파일</Filter>
+    </ClInclude>
     <ClInclude Include="LumiaLevel.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -163,6 +166,9 @@
     </ClCompile>
     <ClCompile Include="CityLevel.cpp">
       <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="CityTraffic.cpp">
+        <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="LumiaLevel.cpp">
       <Filter>소스 파일</Filter>

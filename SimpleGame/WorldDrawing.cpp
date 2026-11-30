@@ -11,8 +11,7 @@ namespace prototype
 
     Vec2 SceneDrawing::Iso(double x, double y, float z)
     {
-        return Vec2(float(710 + (x - view->cameraX - y + view->cameraY) * 48),
-                    float(485 + (x - view->cameraX + y - view->cameraY) * 24 - z));
+        return Project(x, y, view->cameraX, view->cameraY, z);
     }
 
     void SceneDrawing::Poly(std::initializer_list<Vec2> points, Color color)

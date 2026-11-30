@@ -27,6 +27,13 @@ namespace prototype
         static_assert(CafeRoofWidth < LotSize && CafeRoofDepth < LotSize,
                       "Cafe roof must fit inside its lot");
 
+        inline Vec2 Project(double x, double y, double cameraX, double cameraY, float height = 0)
+        {
+            const double dx = x - cameraX;
+            const double dy = y - cameraY;
+            return {float(710 + (dx - dy) * 48), float(485 + (dx + dy) * 24 - height)};
+        }
+
         inline Color C(unsigned rgb, float alpha = 1)
         {
             return Color(((rgb >> 16) & 255) / 255.f,
