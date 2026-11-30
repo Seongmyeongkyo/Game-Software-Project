@@ -76,7 +76,13 @@ namespace
         return (zigzag(zoneX) << 25) | (zigzag(zoneY) << 3) | static_cast<uint64_t>(slot + 1);
     }
 
-    bool ValidCombat(const echo::CombatWorld& combat)
+    enum class MonsterHealthFormat
+    {
+        RegionBase,
+        Scaled
+    };
+
+    bool ValidCombat(const echo::CombatWorld& combat, MonsterHealthFormat healthFormat)
     {
         const auto& growth = combat.growth;
         auto validCounter = [](int value)
@@ -105,6 +111,9 @@ namespace
         }
 
         std::set<uint64_t> monsterIds;
+        const bool scaled = healthFormat == MonsterHealthFormat::Scaled;
+        const float normalScale = scaled ? combat.MonsterHealthScale(false) : 1.0f;
+        const float bossScale = scaled ? combat.MonsterHealthScale(true) : 1.0f;
 
         for (const auto& monster : combat.monsters)
         {
@@ -125,9 +134,8 @@ namespace
                 return false;
             }
 
-            const float expectedHealth =
-                monster.boss ? 140.0f + 24.0f * (monster.level - 1)
-                             : 32.0f + 8.0f * monster.kind + 11.0f * (monster.level - 1);
+            const float expectedHealth = echo::CombatWorld::MonsterBaseHealth(monster)
+                                         * (monster.boss ? bossScale : normalScale);
 
             if (monster.maxHealth != expectedHealth
                 || (monster.boss && monster.respawnTimer != 0.0f))
@@ -181,12 +189,16 @@ namespace
 
         for (const auto& monster : combat.monsters)
         {
+            // Keep the saved health in region-base units so the original save format still loads.
+            const float baseHealth = echo::CombatWorld::MonsterBaseHealth(monster);
+            const double savedHealth =
+                static_cast<double>(monster.health) / monster.maxHealth * baseHealth;
             output << monster.id << ' ' << monster.zoneX << ' ' << monster.zoneY << ' '
                    << monster.slot << ' ' << monster.kind << ' ' << monster.level << ' '
                    << (monster.boss ? 1 : 0) << ' ' << monster.x << ' ' << monster.y << ' '
-                   << monster.homeX << ' ' << monster.homeY << ' ' << monster.health << ' '
-                   << monster.maxHealth << ' ' << monster.respawnTimer << ' ' << monster.attackTimer
-                   << ' ' << monster.telegraph << '\n';
+                   << monster.homeX << ' ' << monster.homeY << ' ' << savedHealth << ' '
+                   << baseHealth << ' ' << monster.respawnTimer << ' ' << monster.attackTimer << ' '
+                   << monster.telegraph << '\n';
         }
 
         output << "LOOT " << combat.drops.size() << '\n';
@@ -255,7 +267,13 @@ namespace
             }
         }
 
-        return valid && ValidCombat(combat);
+        if (!valid || !ValidCombat(combat, MonsterHealthFormat::RegionBase))
+        {
+            return false;
+        }
+
+        combat.RefreshMonsterHealth();
+        return true;
     }
 
     std::wstring BackupSuffix()
@@ -649,8 +667,9 @@ namespace echo
             || travelled < 0.0 || (realm != 0 && realm != 1) || deaths < 0
             || static_cast<size_t>(deaths) != echoes.size() || echoes.size() > MaxEchoes
             || discoveries.size() > MaxDiscoveries
-            || !ValidProfile(protection, aggression, curiosity) || !ValidCombat(combat)
-            || !ValidQuests(quests) || !residents.Valid())
+            || !ValidProfile(protection, aggression, curiosity)
+            || !ValidCombat(combat, MonsterHealthFormat::Scaled) || !ValidQuests(quests)
+            || !residents.Valid())
         {
             message = L"현재 상태 검증에 실패해 이전 저장 파일을 유지했습니다.";
             return false;

@@ -84,8 +84,9 @@ namespace echo
         const int vitality = std::clamp(growth.vitalityRank, 0, 20);
         CombatStats result;
         result.maxHealth = 100.0f + 6.0f * (level - 1) + 15.0f * vitality;
-        result.damage = 10.0f + 2.5f * (level - 1) + 2.0f * focus;
-        result.cooldown = std::max(0.18f, 0.75f / (1.0f + 0.045f * (level - 1) + 0.07f * focus));
+        result.damage += 2.5f * (level - 1) + 2.0f * focus;
+        result.cooldown =
+            std::max(0.18f, result.cooldown / (1.0f + 0.045f * (level - 1) + 0.07f * focus));
         result.range = 6.0f + std::min(3.0f, 0.035f * (level - 1));
         result.pickupRadius = 1.5f + 0.35f * magnet;
         result.moveSpeed = 3.0f + 0.03f * std::min(15, level - 1);
@@ -102,6 +103,46 @@ namespace echo
     {
         const double distance = std::hypot(double(zx), double(zy));
         return int(std::clamp(1.0 + std::floor(distance * 0.75), 1.0, 50.0));
+    }
+
+    float CombatWorld::MonsterBaseHealth(const Monster& monster)
+    {
+        const int levelBonus = monster.level - 1;
+        return monster.boss ? 140.0f + 24.0f * levelBonus
+                            : 32.0f + 8.0f * monster.kind + 11.0f * levelBonus;
+    }
+
+    float CombatWorld::MonsterHealthScale(bool boss) const
+    {
+        constexpr CombatStats baseline;
+        const CombatStats current = Stats();
+        const float damageRate =
+            (current.damage / baseline.damage) * (baseline.cooldown / current.cooldown);
+        const float response = boss ? 0.70f : 0.50f;
+        return 1.0f + (damageRate - 1.0f) * response;
+    }
+
+    void CombatWorld::RefreshMonsterHealth()
+    {
+        const float normalScale = MonsterHealthScale(false);
+        const float bossScale = MonsterHealthScale(true);
+
+        for (Monster& monster : monsters)
+        {
+            const float maximum =
+                MonsterBaseHealth(monster) * (monster.boss ? bossScale : normalScale);
+            if (maximum == monster.maxHealth)
+            {
+                continue;
+            }
+
+            if (monster.health > 0.0f)
+            {
+                const double remaining = static_cast<double>(monster.health) / monster.maxHealth;
+                monster.health = static_cast<float>(remaining * maximum);
+            }
+            monster.maxHealth = maximum;
+        }
     }
 
     std::wstring CombatWorld::MonsterName(int kind)
@@ -133,6 +174,8 @@ namespace echo
         const int centerY = int(std::floor(py / ZoneSize));
         const double offsetsX[] = {3.0, 4.0, 5.0, 6.0};
         const double offsetsY[] = {1.5, -1.0, 2.0, 4.0};
+        const float normalScale = MonsterHealthScale(false);
+        const float bossScale = MonsterHealthScale(true);
 
         for (int zx = centerX - 1; zx <= centerX + 1; ++zx)
         {
@@ -186,9 +229,8 @@ namespace echo
                     monster.homeY = zy * ZoneSize + offsetsY[slot];
                     monster.x = monster.homeX;
                     monster.y = monster.homeY;
-                    monster.maxHealth = monster.boss
-                                            ? 140.0f + 24.0f * (monster.level - 1)
-                                            : 32.0f + 8.0f * slot + 11.0f * (monster.level - 1);
+                    monster.maxHealth =
+                        MonsterBaseHealth(monster) * (monster.boss ? bossScale : normalScale);
                     monster.health = monster.maxHealth;
                     monster.attackTimer = 1.0f;
                     monsters.push_back(monster);
@@ -223,6 +265,7 @@ namespace echo
 
         if (growth.level > previousLevel)
         {
+            RefreshMonsterHealth();
             health =
                 std::min(Stats().maxHealth, health + Stats().maxHealth - previousMaximum + 20.0f);
             announcement = L"공명 레벨 " + std::to_wstring(growth.level)
@@ -304,6 +347,7 @@ namespace echo
             }
             growth.fragments -= cost;
             ++growth.focusRank;
+            RefreshMonsterHealth();
             announcement = L"잔향탄 조율 강화 · 잔향탄 위력이 오르고 공격 간격이 짧아집니다.";
         }
         else if (index == 2)

@@ -16,6 +16,7 @@ but WITHOUT ANY WARRANTY.
 #define NOMINMAX
 #endif
 #include <Windows.h>
+#include <CommCtrl.h>
 #include <shellapi.h>
 #include <objidl.h>
 #include <gdiplus.h>
@@ -27,6 +28,7 @@ but WITHOUT ANY WARRANTY.
 #include "FrameProfiler.h"
 #include "LocalMonitor.h"
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <iostream>
@@ -35,6 +37,7 @@ but WITHOUT ANY WARRANTY.
 #include <utility>
 #include <vector>
 
+#pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "gdiplus.lib")
 
 namespace
@@ -45,12 +48,12 @@ namespace
     FrameProfiler profiler;
     LocalMonitor monitor;
     std::unique_ptr<prototype::LevelManager> levels;
-    bool keys[256] = {};
+    HWND gameWindow = nullptr;
+    std::array<bool, 256> keys{};
     bool arrowLeft = false;
     bool arrowRight = false;
     bool arrowUp = false;
     bool arrowDown = false;
-    bool shiftPressed = false;
     bool captureMode = false;
     bool shuttingDown = false;
     bool firstEchoSceneShown = false;
@@ -66,6 +69,39 @@ namespace
     bool questSceneActive = false;
     std::wstring questCounterpart;
     std::wstring questLastNpc;
+
+    bool HasGameInputFocus()
+    {
+        return gameWindow && GetForegroundWindow() == gameWindow && GetFocus() == gameWindow;
+    }
+
+    void ClearHeldInput()
+    {
+        keys.fill(false);
+        arrowLeft = arrowRight = arrowUp = arrowDown = false;
+        view.guarding = false;
+    }
+
+    LRESULT CALLBACK GameInputSubclass(HWND window,
+                                       UINT message,
+                                       WPARAM wParam,
+                                       LPARAM lParam,
+                                       UINT_PTR id,
+                                       DWORD_PTR)
+    {
+        if (message == WM_KILLFOCUS)
+        {
+            // Key releases can go to the newly focused window.
+            ClearHeldInput();
+        }
+        else if (message == WM_NCDESTROY)
+        {
+            RemoveWindowSubclass(window, GameInputSubclass, id);
+            gameWindow = nullptr;
+        }
+
+        return DefSubclassProc(window, message, wParam, lParam);
+    }
 
     void Cleanup()
     {
@@ -759,11 +795,10 @@ namespace
 
     void KeyDown(unsigned char rawKey, int, int)
     {
-        if (captureMode || shuttingDown)
+        if (captureMode || shuttingDown || !HasGameInputFocus())
         {
             return;
         }
-        shiftPressed = (glutGetModifiers() & GLUT_ACTIVE_SHIFT) != 0;
         const unsigned char key = rawKey >= 'A' && rawKey <= 'Z'
                                       ? static_cast<unsigned char>(rawKey - 'A' + 'a')
                                       : rawKey;
@@ -964,7 +999,6 @@ namespace
 
     void KeyUp(unsigned char rawKey, int, int)
     {
-        shiftPressed = (glutGetModifiers() & GLUT_ACTIVE_SHIFT) != 0;
         const unsigned char key = rawKey >= 'A' && rawKey <= 'Z'
                                       ? static_cast<unsigned char>(rawKey - 'A' + 'a')
                                       : rawKey;
@@ -973,7 +1007,7 @@ namespace
 
     void SpecialDown(int key, int, int)
     {
-        if (captureMode || shuttingDown)
+        if (captureMode || shuttingDown || !HasGameInputFocus())
         {
             return;
         }
@@ -981,7 +1015,6 @@ namespace
         {
             return;
         }
-        shiftPressed = (glutGetModifiers() & GLUT_ACTIVE_SHIFT) != 0;
         if (key == GLUT_KEY_LEFT)
         {
             arrowLeft = true;
@@ -1045,7 +1078,6 @@ namespace
 
     void SpecialUp(int key, int, int)
     {
-        shiftPressed = (glutGetModifiers() & GLUT_ACTIVE_SHIFT) != 0;
         if (key == GLUT_KEY_LEFT)
         {
             arrowLeft = false;
@@ -1080,6 +1112,12 @@ namespace
         }
         else
         {
+            const bool hasInputFocus = HasGameInputFocus();
+            if (!hasInputFocus)
+            {
+                ClearHeldInput();
+            }
+            const bool sprinting = hasInputFocus && GetAsyncKeyState(VK_SHIFT) < 0;
             view.time += dt;
             if (view.dialogueOpen)
             {
@@ -1091,7 +1129,7 @@ namespace
             }
             float moveX = 0.0f;
             float moveY = 0.0f;
-            if (!PanelOpen())
+            if (hasInputFocus && !PanelOpen())
             {
                 const float screenX = (keys['d'] || arrowRight ? 1.0f : 0.0f)
                                       - (keys['a'] || arrowLeft ? 1.0f : 0.0f);
@@ -1104,7 +1142,7 @@ namespace
                 {
                     const double baseSpeed =
                         state->realm == 1 ? state->combat.Stats().moveSpeed : 3.0;
-                    const double distance = baseSpeed * (shiftPressed ? 1.8 : 1.0) * dt;
+                    const double distance = baseSpeed * (sprinting ? 1.8 : 1.0) * dt;
                     const double candidateX = state->x + moveX / length * distance;
                     const double candidateY = state->y + moveY / length * distance;
                     if (levels->IsBlocked(candidateX, candidateY, state->realm))
@@ -1126,13 +1164,13 @@ namespace
                     }
                 }
             }
-            state->Update(elapsed, moveX, moveY, shiftPressed);
+            state->Update(elapsed, moveX, moveY, sprinting);
             if (view.shopNpc && !state->residents.CanTrade(view.shopNpc, state->x, state->y))
             {
                 view.shopNpc = 0;
                 state->message = L"상인이 거래 범위를 벗어났습니다.";
             }
-            view.guarding = !PanelOpen() && state->realm == 1 && keys['q'];
+            view.guarding = hasInputFocus && !PanelOpen() && state->realm == 1 && keys['q'];
             if (!PanelOpen() && state->realm == 1)
             {
                 const int previousDeaths = state->deaths;
@@ -1218,6 +1256,11 @@ int main(int argc, char** argv)
     glutInitWindowPosition(80, 50);
     glutInitWindowSize(1440, 900);
     glutCreateWindow("ECHO | Lumia - Open World RPG Prototype");
+    gameWindow = WindowFromDC(wglGetCurrentDC());
+    if (!captureMode && gameWindow)
+    {
+        SetWindowSubclass(gameWindow, GameInputSubclass, 0, 0);
+    }
     glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_CONTINUE_EXECUTION);
     glewExperimental = GL_TRUE;
     const GLenum glewStatus = glewInit();
