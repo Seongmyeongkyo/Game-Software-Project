@@ -102,16 +102,19 @@ namespace
             return false;
         }
 
+        const bool scaled = format == MonsterStatsFormat::Scaled;
+        const int levelOffset = growth.level - 1;
+        // Earlier saves may contain enough earned XP to level up under the lower thresholds.
+        const int previousRequiredXP = 40 + 20 * growth.level + 3 * levelOffset * levelOffset;
+        const int requiredXP = scaled ? combat.RequiredXP() : previousRequiredXP;
         if ((growth.level == 1000 && growth.xp != 0)
-            || (growth.level < 1000 && growth.xp >= combat.RequiredXP())
-            || !std::isfinite(combat.health) || combat.health < 0.0f
-            || combat.health > combat.Stats().maxHealth)
+            || (growth.level < 1000 && growth.xp >= requiredXP) || !std::isfinite(combat.health)
+            || combat.health < 0.0f || combat.health > combat.Stats().maxHealth)
         {
             return false;
         }
 
         std::set<uint64_t> monsterIds;
-        const bool scaled = format == MonsterStatsFormat::Scaled;
         const int adaptation = scaled ? combat.MonsterLevelBonus() : 0;
         const float normalScale = scaled ? combat.MonsterHealthScale(false) : 1.0f;
         const float bossScale = scaled ? combat.MonsterHealthScale(true) : 1.0f;
@@ -274,7 +277,7 @@ namespace
             return false;
         }
 
-        combat.RefreshMonsterStats();
+        combat.RestoreProgression();
         return true;
     }
 

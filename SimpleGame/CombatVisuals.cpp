@@ -637,9 +637,9 @@ namespace combat_visuals
              12.0f,
              C(0xCFBD9D));
 
-        const int focusCost = 12 + growth.focusRank * 8;
-        const int magnetCost = 10 + growth.magnetRank * 8;
-        const int vitalityCost = 1 + growth.vitalityRank / 5;
+        const int focusCost = combat.UpgradeCost(1);
+        const int magnetCost = combat.UpgradeCost(2);
+        const int vitalityCost = combat.UpgradeCost(3);
         UpgradeRow(renderer,
                    452.0f,
                    L"[4] 잔향탄 조율  " + std::to_wstring(growth.focusRank),

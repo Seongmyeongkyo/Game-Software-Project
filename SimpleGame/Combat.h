@@ -117,12 +117,13 @@ namespace echo
 
         CombatStats Stats() const;
         int RequiredXP() const;
+        int UpgradeCost(int index) const;
         static int ZoneLevel(int zx, int zy);
         int MonsterLevelBonus() const;
         int DangerAt(double x, double y) const;
         static float MonsterBaseHealth(const Monster& monster, int zoneLevel);
         float MonsterHealthScale(bool boss) const;
-        void RefreshMonsterStats();
+        void RestoreProgression();
         CombatOutcome Update(double dt,
                              double playerX,
                              double playerY,
@@ -138,6 +139,8 @@ namespace echo
     private:
         bool deathReported = false;
         uint64_t nextProjectileId = 1;
+        int ApplyLevelUps();
+        void RefreshMonsterStats();
         void DropLoot(double x, double y, int kind, int amount);
         void Defeat(Monster& monster);
     };

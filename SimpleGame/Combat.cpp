@@ -104,7 +104,22 @@ namespace echo
     int CombatWorld::RequiredXP() const
     {
         const int level = std::clamp(growth.level, 1, MaximumLevel);
-        return 40 + 20 * level + 3 * (level - 1) * (level - 1);
+        return 28 + 12 * level + 2 * (level - 1) * (level - 1);
+    }
+
+    int CombatWorld::UpgradeCost(int index) const
+    {
+        switch (index)
+        {
+        case 1:
+            return 8 + 5 * growth.focusRank;
+        case 2:
+            return 6 + 5 * growth.magnetRank;
+        case 3:
+            return 1 + growth.vitalityRank / 10;
+        default:
+            return 0;
+        }
     }
 
     int CombatWorld::ZoneLevel(int zx, int zy)
@@ -267,17 +282,9 @@ namespace echo
         }
     }
 
-    void CombatWorld::AddExperience(int amount)
+    int CombatWorld::ApplyLevelUps()
     {
-        if (amount <= 0)
-        {
-            return;
-        }
-
-        const float previousMaximum = Stats().maxHealth;
         const int previousLevel = growth.level;
-        growth.xp = AddBounded(growth.xp, amount);
-
         while (growth.level < MaximumLevel && growth.xp >= RequiredXP())
         {
             growth.xp -= RequiredXP();
@@ -290,14 +297,33 @@ namespace echo
             growth.xp = 0;
         }
 
-        if (growth.level > previousLevel)
+        return growth.level - previousLevel;
+    }
+
+    void CombatWorld::RestoreProgression()
+    {
+        ApplyLevelUps();
+        RefreshMonsterStats();
+    }
+
+    void CombatWorld::AddExperience(int amount)
+    {
+        if (amount <= 0)
+        {
+            return;
+        }
+
+        const float previousMaximum = Stats().maxHealth;
+        growth.xp = AddBounded(growth.xp, amount);
+        const int levelsGained = ApplyLevelUps();
+        if (levelsGained > 0)
         {
             RefreshMonsterStats();
             health =
                 std::min(Stats().maxHealth, health + Stats().maxHealth - previousMaximum + 20.0f);
             announcement = L"공명 레벨 " + std::to_wstring(growth.level)
                            + L" · 위력·공격 속도·생명력 증가 · 루미아 위험도 +"
-                           + std::to_wstring(growth.level - previousLevel);
+                           + std::to_wstring(levelsGained);
         }
         dirty = true;
     }
@@ -334,12 +360,23 @@ namespace echo
         monster.respawnTimer = monster.boss ? 0.0f : 25.0f;
         growth.kills = AddBounded(growth.kills, 1);
         const int zoneLevel = ZoneLevel(monster.zoneX, monster.zoneY);
+        const int baseExperience =
+            monster.boss ? 110 + monster.level * 10 : 16 + monster.kind * 4 + monster.level * 3;
+        constexpr int BonusCapLevels = 20;
+        constexpr int BonusPercentPerLevel = 5;
+        const int levelGap = std::clamp(monster.level - growth.level, 0, BonusCapLevels);
         const int experience =
-            monster.boss ? 110 + zoneLevel * 10 : 16 + monster.kind * 4 + zoneLevel * 2;
+            baseExperience + baseExperience * levelGap * BonusPercentPerLevel / 100;
         const int fragments = monster.boss ? 25 + zoneLevel * 4 : 3 + monster.kind + zoneLevel;
-        announcement =
-            MonsterName(monster.kind) + L" 정화 · 공명 경험 +" + std::to_wstring(experience);
+        const auto experienceNotice = L"공명 경험 +" + std::to_wstring(experience);
+        const int previousLevel = growth.level;
+        announcement = MonsterName(monster.kind) + L" 정화 · " + experienceNotice;
         AddExperience(experience);
+        const bool levelUp = previousLevel != growth.level;
+        if (levelUp)
+        {
+            announcement += L" · " + experienceNotice;
+        }
         DropLoot(monster.x, monster.y, 0, fragments);
 
         if (monster.boss)
@@ -347,10 +384,10 @@ namespace echo
             growth.bosses = AddBounded(growth.bosses, 1);
             DropLoot(monster.x + 0.3, monster.y - 0.2, 1, 1);
             DropLoot(monster.x - 0.3, monster.y + 0.2, 2, 35);
-            if (announcement.find(L"공명 레벨") == std::wstring::npos)
+            if (!levelUp)
             {
-                announcement =
-                    L"마지막 송신자 정화 · 공명핵이 남았습니다. 송신자의 기록을 회수할 수 있습니다.";
+                announcement = L"마지막 송신자 정화 · " + experienceNotice
+                               + L" · 공명핵과 송신자 기록을 회수할 수 있습니다.";
             }
         }
         else if (monster.id % 3 == 0)
@@ -362,9 +399,9 @@ namespace echo
 
     bool CombatWorld::Upgrade(int index)
     {
+        const int cost = UpgradeCost(index);
         if (index == 1)
         {
-            const int cost = 12 + growth.focusRank * 8;
             if (growth.focusRank >= 30 || growth.fragments < cost)
             {
                 announcement = growth.focusRank >= 30
@@ -380,7 +417,6 @@ namespace echo
         }
         else if (index == 2)
         {
-            const int cost = 10 + growth.magnetRank * 8;
             if (growth.magnetRank >= 12 || growth.fragments < cost)
             {
                 announcement = growth.magnetRank >= 12
@@ -395,7 +431,6 @@ namespace echo
         }
         else if (index == 3)
         {
-            const int cost = 1 + growth.vitalityRank / 5;
             if (growth.vitalityRank >= 20 || growth.cores < cost)
             {
                 announcement =
