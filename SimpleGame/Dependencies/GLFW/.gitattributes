@@ -1,0 +1,3 @@
+LICENSE.md text eol=lf -whitespace
+include/** text eol=lf -whitespace
+src/** text eol=lf -whitespace

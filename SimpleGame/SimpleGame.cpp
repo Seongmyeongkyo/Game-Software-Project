@@ -16,12 +16,14 @@ but WITHOUT ANY WARRANTY.
 #define NOMINMAX
 #endif
 #include <Windows.h>
-#include <CommCtrl.h>
 #include <shellapi.h>
 #include <objidl.h>
 #include <gdiplus.h>
 #include "Dependencies/glew.h"
-#include "Dependencies/freeglut.h"
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
 #include "Renderer.h"
 #include "GameState.h"
 #include "LevelManager.h"
@@ -30,7 +32,7 @@ but WITHOUT ANY WARRANTY.
 #include "LocalMonitor.h"
 #include <algorithm>
 #include <array>
-#include <cctype>
+#include <chrono>
 #include <cmath>
 #include <iostream>
 #include <memory>
@@ -38,7 +40,6 @@ but WITHOUT ANY WARRANTY.
 #include <utility>
 #include <vector>
 
-#pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "gdiplus.lib")
 
 namespace
@@ -49,19 +50,18 @@ namespace
     FrameProfiler profiler;
     LocalMonitor monitor;
     std::unique_ptr<prototype::LevelManager> levels;
-    HWND gameWindow = nullptr;
+    GLFWwindow* gameWindow = nullptr;
+    HWND nativeGameWindow = nullptr;
     std::array<bool, 256> keys{};
     bool arrowLeft = false;
     bool arrowRight = false;
     bool arrowUp = false;
     bool arrowDown = false;
     bool captureMode = false;
-    bool shuttingDown = false;
     bool firstEchoSceneShown = false;
     int captureRealm = 0;
     int captureFrames = 0;
     int resultCode = 0;
-    int previousTime = 0;
     std::wstring capturePath;
     echo::QuestScene questScene;
     echo::QuestTarget questSceneTarget = echo::QuestTarget::None;
@@ -73,7 +73,9 @@ namespace
 
     bool HasGameInputFocus()
     {
-        return gameWindow && GetForegroundWindow() == gameWindow && GetFocus() == gameWindow;
+        // Keep held game controls inactive while another app owns keyboard focus.
+        return nativeGameWindow && GetForegroundWindow() == nativeGameWindow
+               && GetFocus() == nativeGameWindow;
     }
 
     void ClearHeldInput()
@@ -83,64 +85,32 @@ namespace
         view.guarding = false;
     }
 
-    LRESULT CALLBACK GameInputSubclass(HWND window,
-                                       UINT message,
-                                       WPARAM wParam,
-                                       LPARAM lParam,
-                                       UINT_PTR id,
-                                       DWORD_PTR)
+    void FocusChanged(GLFWwindow*, int focused)
     {
-        if (message == WM_KILLFOCUS)
+        if (!focused)
         {
-            // Key releases can go to the newly focused window.
             ClearHeldInput();
         }
-        else if (message == WM_NCDESTROY)
-        {
-            RemoveWindowSubclass(window, GameInputSubclass, id);
-            gameWindow = nullptr;
-        }
-
-        return DefSubclassProc(window, message, wParam, lParam);
     }
 
     void Cleanup()
     {
         monitor.Stop();
-        // Destroy GL resources while GLUT's context still exists.
+        // Destroy GL resources before GLFW releases the context.
         levels.reset();
         renderer.reset();
     }
 
     void ExitGame()
     {
-        if (shuttingDown)
-        {
-            return;
-        }
-        shuttingDown = true;
-        if (state && !captureMode)
-        {
-            state->Save();
-        }
-        Cleanup();
-        glutLeaveMainLoop();
-    }
-
-    void Closed()
-    {
-        if (!shuttingDown && state && !captureMode)
-        {
-            state->Save();
-        }
-        shuttingDown = true;
-        Cleanup();
+        glfwSetWindowShouldClose(gameWindow, GLFW_TRUE);
     }
 
     bool CapturePng(const std::wstring& path)
     {
-        const int width = glutGet(GLUT_WINDOW_WIDTH);
-        const int height = glutGet(GLUT_WINDOW_HEIGHT);
+        int width = 0;
+        int height = 0;
+        glfwGetFramebufferSize(gameWindow, &width, &height);
         if (width < 1 || height < 1 || width > 16384 || height > 16384)
         {
             return false;
@@ -250,10 +220,6 @@ namespace
 
     void RenderScene()
     {
-        if (!renderer || !state || shuttingDown)
-        {
-            return;
-        }
         const auto renderStart = FrameProfiler::Clock::now();
         renderer->BeginFrame(state->realm == 0 ? Color(0.025f, 0.035f, 0.065f, 1.0f)
                                                : Color(0.026f, 0.025f, 0.065f, 1.0f));
@@ -268,7 +234,7 @@ namespace
             return;
         }
         const auto swapStart = FrameProfiler::Clock::now();
-        glutSwapBuffers();
+        glfwSwapBuffers(gameWindow);
         if (!captureMode)
         {
             profiler.Record(renderer->FrameStats(),
@@ -283,13 +249,12 @@ namespace
         }
     }
 
-    void Resize(int width, int height)
+    void Resize(GLFWwindow*, int width, int height)
     {
-        if (renderer)
+        if (width > 0 && height > 0)
         {
-            renderer->Resize(std::max(1, width), std::max(1, height));
+            renderer->Resize(width, height);
         }
-        glutPostRedisplay();
     }
 
     bool PanelOpen()
@@ -798,15 +763,8 @@ namespace
             L"가까운 인물이나 빛나는 흔적을 찾아보자.\n[TAB] 세계 전환 · [J] 발견과 생명의 기록");
     }
 
-    void KeyDown(unsigned char rawKey, int, int)
+    void KeyDown(unsigned char key)
     {
-        if (captureMode || shuttingDown || !HasGameInputFocus())
-        {
-            return;
-        }
-        const unsigned char key = rawKey >= 'A' && rawKey <= 'Z'
-                                      ? static_cast<unsigned char>(rawKey - 'A' + 'a')
-                                      : rawKey;
         if (keys[key])
         {
             return;
@@ -823,7 +781,6 @@ namespace
                 view.mapMonsters = key == '2';
                 view.mapSelection = 0;
             }
-            glutPostRedisplay();
             return;
         }
         keys[key] = true;
@@ -837,7 +794,6 @@ namespace
             {
                 view.shopNpc = 0;
             }
-            glutPostRedisplay();
             return;
         }
         if (view.dialogueOpen && view.dialogue.CinematicActive())
@@ -846,7 +802,6 @@ namespace
             {
                 AdvanceDialogue();
             }
-            glutPostRedisplay();
             return;
         }
         if (view.questsOpen)
@@ -866,7 +821,6 @@ namespace
             {
                 view.questsOpen = false;
             }
-            glutPostRedisplay();
             return;
         }
         switch (key)
@@ -1024,29 +978,15 @@ namespace
         default:
             break;
         }
-        glutPostRedisplay();
     }
 
-    void KeyUp(unsigned char rawKey, int, int)
+    void SpecialDown(int key)
     {
-        const unsigned char key = rawKey >= 'A' && rawKey <= 'Z'
-                                      ? static_cast<unsigned char>(rawKey - 'A' + 'a')
-                                      : rawKey;
-        keys[key] = false;
-    }
-
-    void SpecialDown(int key, int, int)
-    {
-        if (captureMode || shuttingDown || !HasGameInputFocus())
-        {
-            return;
-        }
         if (view.mapOpen)
         {
-            if (key == GLUT_KEY_UP || key == GLUT_KEY_DOWN)
+            if (key == GLFW_KEY_UP || key == GLFW_KEY_DOWN)
             {
-                prototype::MoveAreaMapSelection(*state, view, key == GLUT_KEY_UP ? -1 : 1);
-                glutPostRedisplay();
+                prototype::MoveAreaMapSelection(*state, view, key == GLFW_KEY_UP ? -1 : 1);
             }
             return;
         }
@@ -1054,23 +994,23 @@ namespace
         {
             return;
         }
-        if (key == GLUT_KEY_LEFT)
+        if (key == GLFW_KEY_LEFT)
         {
             arrowLeft = true;
         }
-        if (key == GLUT_KEY_RIGHT)
+        if (key == GLFW_KEY_RIGHT)
         {
             arrowRight = true;
         }
-        if (key == GLUT_KEY_UP)
+        if (key == GLFW_KEY_UP)
         {
             arrowUp = true;
         }
-        if (key == GLUT_KEY_DOWN)
+        if (key == GLFW_KEY_DOWN)
         {
             arrowDown = true;
         }
-        if (key == GLUT_KEY_F1)
+        if (key == GLFW_KEY_F1)
         {
             view.shopNpc = 0;
             CancelQuestScene();
@@ -1078,7 +1018,7 @@ namespace
             view.dialogueOpen = view.journalOpen = false;
             view.questsOpen = false;
         }
-        if (key == GLUT_KEY_F5)
+        if (key == GLFW_KEY_F5)
         {
             if (state->Save())
             {
@@ -1086,27 +1026,27 @@ namespace
             }
         }
         auto& effects = renderer->PostProcessing();
-        if (key == GLUT_KEY_F2)
+        if (key == GLFW_KEY_F2)
         {
             effects.enabled = !effects.enabled;
             state->message = effects.enabled
                                  ? L"후처리 켜짐 · HDR 톤 매핑과 화면 효과를 적용합니다."
                                  : L"후처리 꺼짐 · 기본 장면과 비교할 수 있습니다.";
         }
-        if (key == GLUT_KEY_F3)
+        if (key == GLFW_KEY_F3)
         {
             effects.bloomEnabled = !effects.bloomEnabled;
             state->message =
                 effects.bloomEnabled ? L"블룸 켜짐 · 밝은 빛이 부드럽게 번집니다." : L"블룸 꺼짐";
         }
-        if (key == GLUT_KEY_F4)
+        if (key == GLFW_KEY_F4)
         {
             effects.vignetteEnabled = !effects.vignetteEnabled;
             state->message = effects.vignetteEnabled
                                  ? L"비넷 켜짐 · 화면 가장자리를 차분하게 낮춥니다."
                                  : L"비넷 꺼짐";
         }
-        if (key == GLUT_KEY_F6)
+        if (key == GLFW_KEY_F6)
         {
             effects.edgeBlurEnabled = !effects.edgeBlurEnabled;
             state->message = effects.edgeBlurEnabled
@@ -1115,36 +1055,93 @@ namespace
         }
     }
 
-    void SpecialUp(int key, int, int)
+    void SpecialUp(int key)
     {
-        if (key == GLUT_KEY_LEFT)
+        if (key == GLFW_KEY_LEFT)
         {
             arrowLeft = false;
         }
-        if (key == GLUT_KEY_RIGHT)
+        if (key == GLFW_KEY_RIGHT)
         {
             arrowRight = false;
         }
-        if (key == GLUT_KEY_UP)
+        if (key == GLFW_KEY_UP)
         {
             arrowUp = false;
         }
-        if (key == GLUT_KEY_DOWN)
+        if (key == GLFW_KEY_DOWN)
         {
             arrowDown = false;
         }
     }
 
-    void Timer(int)
+    unsigned char CharacterKey(int key)
     {
-        if (shuttingDown)
+        if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z)
+        {
+            return static_cast<unsigned char>('a' + key - GLFW_KEY_A);
+        }
+        if (key >= GLFW_KEY_0 && key <= GLFW_KEY_9)
+        {
+            return static_cast<unsigned char>('0' + key - GLFW_KEY_0);
+        }
+        if (key >= GLFW_KEY_KP_0 && key <= GLFW_KEY_KP_9)
+        {
+            return static_cast<unsigned char>('0' + key - GLFW_KEY_KP_0);
+        }
+        switch (key)
+        {
+        case GLFW_KEY_ESCAPE:
+            return 27;
+        case GLFW_KEY_TAB:
+            return '\t';
+        case GLFW_KEY_SPACE:
+            return ' ';
+        case GLFW_KEY_ENTER:
+        case GLFW_KEY_KP_ENTER:
+            return '\r';
+        default:
+            return 0;
+        }
+    }
+
+    void KeyEvent(GLFWwindow* window, int key, int, int action, int)
+    {
+        if (captureMode || glfwWindowShouldClose(window) || action == GLFW_REPEAT)
         {
             return;
         }
-        const int now = glutGet(GLUT_ELAPSED_TIME);
-        const double elapsed = std::max(0.0, (double(now) - previousTime) / 1000.0);
-        const double dt = std::min(.05, elapsed);
-        previousTime = now;
+        const unsigned char character = CharacterKey(key);
+        if (action == GLFW_RELEASE)
+        {
+            if (character)
+            {
+                keys[character] = false;
+            }
+            else
+            {
+                SpecialUp(key);
+            }
+            return;
+        }
+        if (!HasGameInputFocus())
+        {
+            return;
+        }
+        if (character)
+        {
+            KeyDown(character);
+        }
+        else if ((key >= GLFW_KEY_RIGHT && key <= GLFW_KEY_UP)
+                 || (key >= GLFW_KEY_F1 && key <= GLFW_KEY_F6))
+        {
+            SpecialDown(key);
+        }
+    }
+
+    void UpdateGame(double elapsed)
+    {
+        const double dt = std::min(0.05, elapsed);
         if (captureMode)
         {
             view.time = 12.0;
@@ -1156,7 +1153,9 @@ namespace
             {
                 ClearHeldInput();
             }
-            const bool sprinting = hasInputFocus && GetAsyncKeyState(VK_SHIFT) < 0;
+            const bool sprinting = hasInputFocus
+                                   && (glfwGetKey(gameWindow, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS
+                                       || glfwGetKey(gameWindow, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS);
             view.time += dt;
             if (view.dialogueOpen)
             {
@@ -1236,8 +1235,66 @@ namespace
             levels->Update(dt, *state, view);
             PublishMonitor();
         }
-        glutPostRedisplay();
-        glutTimerFunc(16, Timer, 0);
+    }
+
+    void WaitForFrameOrInput(HANDLE frameTimer, std::chrono::steady_clock::duration remaining)
+    {
+        // A 16 ms Win32 message timeout can round up to two 15.6 ms clock ticks.
+        // The per-window loop can wait on a precise timer and still wake on input.
+        if (frameTimer)
+        {
+            using TimerTick = std::chrono::duration<LONGLONG, std::ratio<1, 10000000>>;
+            LARGE_INTEGER due{};
+            due.QuadPart = -std::chrono::ceil<TimerTick>(remaining).count();
+            if (SetWaitableTimer(frameTimer, &due, 0, nullptr, nullptr, FALSE)
+                && MsgWaitForMultipleObjectsEx(
+                       1, &frameTimer, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE) != WAIT_FAILED)
+            {
+                return;
+            }
+        }
+        const auto wait = std::chrono::ceil<std::chrono::milliseconds>(remaining);
+        glfwWaitEventsTimeout(std::chrono::duration<double>(wait).count());
+    }
+
+    void RunFrameLoop()
+    {
+        using Clock = std::chrono::steady_clock;
+        constexpr auto frameInterval = std::chrono::milliseconds(16);
+        const HANDLE frameTimer =
+            CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                   TIMER_MODIFY_STATE | SYNCHRONIZE);
+        auto previousFrame = Clock::now();
+        auto nextFrame = previousFrame;
+        while (!glfwWindowShouldClose(gameWindow))
+        {
+            glfwPollEvents();
+            if (glfwWindowShouldClose(gameWindow))
+            {
+                break;
+            }
+            const auto now = Clock::now();
+            if (now < nextFrame)
+            {
+                WaitForFrameOrInput(frameTimer, nextFrame - now);
+                continue;
+            }
+            UpdateGame(std::chrono::duration<double>(now - previousFrame).count());
+            previousFrame = now;
+            nextFrame += frameInterval;
+            if (nextFrame <= now)
+            {
+                nextFrame = now + frameInterval;
+            }
+            if (!glfwGetWindowAttrib(gameWindow, GLFW_ICONIFIED))
+            {
+                RenderScene();
+            }
+        }
+        if (frameTimer)
+        {
+            CloseHandle(frameTimer);
+        }
     }
 
     bool ParseCommandLine()
@@ -1278,29 +1335,26 @@ namespace
     }
 } // namespace
 
-int main(int argc, char** argv)
+static int RunGame()
 {
-    (void)argc;
-    if (!ParseCommandLine())
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_STENCIL_BITS, 0);
+    if (captureMode)
     {
-        return 2;
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
     }
-    SetProcessDPIAware();
-    int glutArgc = 1;
-    char* glutArgv[] = {argv[0], nullptr};
-    glutInit(&glutArgc, glutArgv);
-    glutInitContextVersion(3, 3);
-    glutInitContextProfile(GLUT_CORE_PROFILE);
-    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA | GLUT_DEPTH);
-    glutInitWindowPosition(80, 50);
-    glutInitWindowSize(1440, 900);
-    glutCreateWindow("ECHO | Lumia - Open World RPG Prototype");
-    gameWindow = WindowFromDC(wglGetCurrentDC());
-    if (!captureMode && gameWindow)
+    gameWindow =
+        glfwCreateWindow(1440, 900, "ECHO | Lumia - Open World RPG Prototype", nullptr, nullptr);
+    if (!gameWindow)
     {
-        SetWindowSubclass(gameWindow, GameInputSubclass, 0, 0);
+        return 1;
     }
-    glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_CONTINUE_EXECUTION);
+    nativeGameWindow = glfwGetWin32Window(gameWindow);
+    glfwSetWindowPos(gameWindow, 80, 50);
+    glfwMakeContextCurrent(gameWindow);
+    glfwSwapInterval(0);
     glewExperimental = GL_TRUE;
     const GLenum glewStatus = glewInit();
     if (glewStatus != GLEW_OK)
@@ -1315,7 +1369,10 @@ int main(int argc, char** argv)
         std::cerr << "OpenGL 3.3 is required for the prototype renderer.\n";
         return 1;
     }
-    renderer.reset(new Renderer(1440, 900));
+    int framebufferWidth = 0;
+    int framebufferHeight = 0;
+    glfwGetFramebufferSize(gameWindow, &framebufferWidth, &framebufferHeight);
+    renderer = std::make_unique<Renderer>(framebufferWidth, framebufferHeight);
     if (!renderer->IsInitialized())
     {
         std::cerr << "Prototype renderer initialization failed.\n";
@@ -1387,20 +1444,35 @@ int main(int argc, char** argv)
     }
     view.cameraX = state->x;
     view.cameraY = state->y;
-    glutDisplayFunc(RenderScene);
-    glutReshapeFunc(Resize);
-    glutKeyboardFunc(KeyDown);
-    glutKeyboardUpFunc(KeyUp);
-    glutSpecialFunc(SpecialDown);
-    glutSpecialUpFunc(SpecialUp);
-    glutCloseFunc(Closed);
-    glutIgnoreKeyRepeat(1);
-    previousTime = glutGet(GLUT_ELAPSED_TIME);
-    glutTimerFunc(16, Timer, 0);
+    glfwSetFramebufferSizeCallback(gameWindow, Resize);
+    glfwSetKeyCallback(gameWindow, KeyEvent);
+    glfwSetWindowFocusCallback(gameWindow, FocusChanged);
     std::cout
         << "ECHO prototype | WASD/arrows move | TAB realm | E interact | Q protect\n"
         << "Automatic ranged attack | Hold Q guard | 4/5/6 growth | B broadcast | J journal\n";
-    glutMainLoop();
+    RunFrameLoop();
+    if (!captureMode)
+    {
+        state->Save();
+    }
     Cleanup();
     return resultCode;
+}
+
+int main()
+{
+    if (!ParseCommandLine())
+    {
+        return 2;
+    }
+    glfwSetErrorCallback([](int code, const char* description) {
+        std::cerr << "[GLFW] " << code << ": " << description << '\n';
+    });
+    if (!glfwInit())
+    {
+        return 1;
+    }
+    const int result = RunGame();
+    glfwTerminate();
+    return result;
 }
