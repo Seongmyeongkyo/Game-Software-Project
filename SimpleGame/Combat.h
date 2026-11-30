@@ -58,6 +58,7 @@ namespace echo
 
     struct Projectile
     {
+        uint64_t id = 0;
         double x = 0.0;
         double y = 0.0;
         double previousX = 0.0;
@@ -118,6 +119,7 @@ namespace echo
 
     private:
         bool deathReported = false;
+        uint64_t nextProjectileId = 1;
         void DropLoot(double x, double y, int kind, int amount);
         void Defeat(Monster& monster);
     };

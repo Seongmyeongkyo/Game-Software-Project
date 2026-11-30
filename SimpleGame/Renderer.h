@@ -67,6 +67,16 @@ public:
     void BeginOverlay();
     void EndFrame();
 
+    void SetDrawOffset(Vec2 offset)
+    {
+        m_DrawOffset = offset;
+    }
+
+    Vec2 DrawOffset() const
+    {
+        return m_DrawOffset;
+    }
+
     PostProcessSettings& PostProcessing()
     {
         return m_PostSettings;
@@ -146,6 +156,7 @@ private:
     GLuint m_BatchTexture = 0;
     GLint m_LinearSceneUniform = -1;
     bool m_InOverlay = false;
+    Vec2 m_DrawOffset;
     bool m_SceneOffscreen = false;
     PostProcessSettings m_PostSettings;
     std::unique_ptr<PostProcess> m_PostProcess;

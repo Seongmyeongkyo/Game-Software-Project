@@ -236,6 +236,7 @@ void Renderer::Resize(int width, int height)
 
 void Renderer::BeginFrame(Color background)
 {
+    m_DrawOffset = Vec2();
     if (!m_Initialized)
     {
         return;
@@ -344,6 +345,12 @@ void Renderer::UseTexture(GLuint texture)
 
 void Renderer::Triangle(Vec2 a, Vec2 b, Vec2 c, Color color)
 {
+    a.x += m_DrawOffset.x;
+    a.y += m_DrawOffset.y;
+    b.x += m_DrawOffset.x;
+    b.y += m_DrawOffset.y;
+    c.x += m_DrawOffset.x;
+    c.y += m_DrawOffset.y;
     m_Vertices.push_back({a.x, a.y, .5f, .5f, color.r, color.g, color.b, color.a, color.emission});
     m_Vertices.push_back({b.x, b.y, .5f, .5f, color.r, color.g, color.b, color.a, color.emission});
     m_Vertices.push_back({c.x, c.y, .5f, .5f, color.r, color.g, color.b, color.a, color.emission});
@@ -448,6 +455,8 @@ void Renderer::Circle(float x, float y, float radius, Color color)
 
 void Renderer::TexturedRect(float x, float y, float width, float height, Color color, float uEnd)
 {
+    x += m_DrawOffset.x;
+    y += m_DrawOffset.y;
     const Vertex vertices[] = {{x, y, 0, 0, color.r, color.g, color.b, color.a},
                                {x + width, y, uEnd, 0, color.r, color.g, color.b, color.a},
                                {x + width, y + height, uEnd, 1, color.r, color.g, color.b, color.a},
@@ -893,6 +902,8 @@ bool Renderer::Image(const std::wstring& relativePath,
     }
 
     UseTexture(image.texture);
+    x += m_DrawOffset.x;
+    y += m_DrawOffset.y;
     const Vertex vertices[] = {
         {x, y, u0, v0, tint.r, tint.g, tint.b, tint.a, tint.emission},
         {x + width, y, u1, v0, tint.r, tint.g, tint.b, tint.a, tint.emission},

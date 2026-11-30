@@ -414,6 +414,7 @@ namespace echo
         if (target && shotCooldown <= 0.0f)
         {
             Projectile projectile;
+            projectile.id = nextProjectileId++;
             projectile.x = projectile.previousX = playerX;
             projectile.y = projectile.previousY = playerY;
             projectile.targetId = target->id;

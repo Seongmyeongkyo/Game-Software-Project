@@ -1,11 +1,14 @@
 #pragma once
-#include "Renderer.h"
+
 #include "GameState.h"
 #include "Dialogue.h"
-#include <string>
+
+class Renderer;
 
 namespace prototype
 {
+    class SceneGraph;
+
     struct View
     {
         double cameraX = 0;
@@ -22,6 +25,17 @@ namespace prototype
         narrative::DialogueState dialogue;
     };
 
-    void Render(Renderer& renderer, const echo::GameState& state, const View& view);
-    bool IsBlocked(double x, double y, int realm);
+    struct SceneContext
+    {
+        const echo::GameState& state;
+        const View& view;
+    };
+
+    struct RenderContext
+    {
+        Renderer& renderer;
+        const echo::GameState& state;
+        const View& view;
+        const SceneGraph& graph;
+    };
 } // namespace prototype

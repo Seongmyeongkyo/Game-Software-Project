@@ -23,7 +23,7 @@ but WITHOUT ANY WARRANTY.
 #include "Dependencies/freeglut.h"
 #include "Renderer.h"
 #include "GameState.h"
-#include "PrototypeScene.h"
+#include "LevelManager.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -40,6 +40,7 @@ namespace
     std::unique_ptr<Renderer> renderer;
     std::unique_ptr<echo::GameState> state;
     prototype::View view;
+    std::unique_ptr<prototype::LevelManager> levels;
     bool keys[256] = {};
     bool arrowLeft = false;
     bool arrowRight = false;
@@ -62,16 +63,10 @@ namespace
     std::wstring questCounterpart;
     std::wstring questLastNpc;
 
-    double Distance(double ax, double ay, double bx, double by)
-    {
-        const double dx = ax - bx;
-        const double dy = ay - by;
-        return std::sqrt(dx * dx + dy * dy);
-    }
-
     void Cleanup()
     {
         // Destroy GL resources while GLUT's context still exists.
+        levels.reset();
         renderer.reset();
     }
 
@@ -177,7 +172,7 @@ namespace
         }
         renderer->BeginFrame(state->realm == 0 ? Color(0.025f, 0.035f, 0.065f, 1.0f)
                                                : Color(0.026f, 0.025f, 0.065f, 1.0f));
-        prototype::Render(*renderer, *state, view);
+        levels->Render(*renderer, *state, view);
         renderer->EndFrame();
         if (captureMode && ++captureFrames == 3)
         {
@@ -439,7 +434,7 @@ namespace
 
     void EnsureWalkablePosition()
     {
-        if (!prototype::IsBlocked(state->x, state->y, state->realm))
+        if (!levels->IsBlocked(state->x, state->y, state->realm))
         {
             return;
         }
@@ -452,7 +447,7 @@ namespace
                 const double angle = direction * 6.283185307179586 / 16.0;
                 const double candidateX = originalX + std::cos(angle) * radius;
                 const double candidateY = originalY + std::sin(angle) * radius;
-                if (!prototype::IsBlocked(candidateX, candidateY, state->realm))
+                if (!levels->IsBlocked(candidateX, candidateY, state->realm))
                 {
                     state->x = candidateX;
                     state->y = candidateY;
@@ -503,49 +498,75 @@ namespace
             AdvanceDialogue();
             return;
         }
-        const echo::QuestAnchor* questAnchor = nullptr;
-        double questDistance = 2.2;
-        for (const auto& anchor : echo::QuestAnchors())
+        const auto hits = levels->Interactions(*state, view);
+        const prototype::InteractionHit* questHit = nullptr;
+        const prototype::InteractionHit* echoHit = nullptr;
+        const prototype::InteractionHit* discoveryHit = nullptr;
+        const prototype::InteractionHit* portalHit = nullptr;
+        for (const auto& hit : hits)
         {
-            if (anchor.realm != state->realm)
+            switch (hit.interaction.kind)
             {
-                continue;
-            }
-            const double candidate = Distance(state->x, state->y, anchor.x, anchor.y);
-            if (candidate < questDistance)
-            {
-                questAnchor = &anchor;
-                questDistance = candidate;
+            case prototype::InteractionKind::Quest:
+                if (!questHit)
+                {
+                    questHit = &hit;
+                }
+                break;
+            case prototype::InteractionKind::Echo:
+                if (!echoHit)
+                {
+                    echoHit = &hit;
+                }
+                break;
+            case prototype::InteractionKind::Discovery:
+                if (!discoveryHit)
+                {
+                    discoveryHit = &hit;
+                }
+                break;
+            case prototype::InteractionKind::Portal:
+                if (!portalHit)
+                {
+                    portalHit = &hit;
+                }
+                break;
+            default:
+                break;
             }
         }
+        const auto questTarget = questHit
+                                     ? static_cast<echo::QuestTarget>(questHit->interaction.target)
+                                     : echo::QuestTarget::None;
         const echo::EchoLife* nearestEcho = nullptr;
-        double echoDistance = 2.2;
-        if (state->realm == 1)
+        if (echoHit)
         {
-            for (const auto& life : state->echoes)
+            const auto found = std::find_if(state->echoes.begin(),
+                                            state->echoes.end(),
+                                            [&](const echo::EchoLife& life)
+                                            {
+                                                return static_cast<uint64_t>(life.id)
+                                                       == echoHit->interaction.entityId;
+                                            });
+            if (found != state->echoes.end())
             {
-                const double candidate = Distance(state->x, state->y, life.x, life.y);
-                if (candidate < echoDistance)
-                {
-                    nearestEcho = &life;
-                    echoDistance = candidate;
-                }
+                nearestEcho = &*found;
             }
         }
         const auto trackedTarget = state->quests.Tracked().target;
-        const bool trackedAnchor = questAnchor && questAnchor->target == trackedTarget;
+        const bool trackedAnchor = questHit && questTarget == trackedTarget;
         if (nearestEcho
-            && (!questAnchor || trackedTarget == echo::QuestTarget::Echo
-                || (!trackedAnchor && echoDistance <= questDistance)))
+            && (!questHit || trackedTarget == echo::QuestTarget::Echo
+                || (!trackedAnchor && echoHit->distance <= questHit->distance)))
         {
             InteractWithEcho(*nearestEcho);
             return;
         }
-        if (questAnchor && OpenQuestScene(questAnchor->target))
+        if (questHit && OpenQuestScene(questTarget))
         {
             return;
         }
-        if (state->realm == 0 && Distance(state->x, state->y, 1.0, -1.3) < 2.2)
+        if (questTarget == echo::QuestTarget::Sea)
         {
             if (state->deaths > 0)
             {
@@ -572,29 +593,10 @@ namespace
             InteractWithEcho(*nearestEcho);
             return;
         }
-        const int centerX = static_cast<int>(std::floor(state->x / 8.0));
-        const int centerY = static_cast<int>(std::floor(state->y / 8.0));
-        double best = 2.4;
-        int foundX = 0;
-        int foundY = 0;
-        bool found = false;
-        for (int cx = centerX - 1; cx <= centerX + 1; ++cx)
+        if (discoveryHit)
         {
-            for (int cy = centerY - 1; cy <= centerY + 1; ++cy)
-            {
-                const double distance =
-                    Distance(state->x, state->y, cx * 8.0 + 2.5, cy * 8.0 + 2.5);
-                if (distance < best)
-                {
-                    found = true;
-                    foundX = cx;
-                    foundY = cy;
-                    best = distance;
-                }
-            }
-        }
-        if (found)
-        {
+            const int foundX = discoveryHit->interaction.cellX;
+            const int foundY = discoveryHit->interaction.cellY;
             const bool fresh = state->Discover(state->realm, foundX, foundY);
             if (state->realm == 0)
             {
@@ -614,7 +616,7 @@ namespace
             }
             return;
         }
-        if (Distance(state->x, state->y, -2.0, 0.8) < 2.4)
+        if (portalHit)
         {
             SwitchRealmSafely();
             return;
@@ -946,16 +948,15 @@ namespace
                     const double distance = baseSpeed * (shiftPressed ? 1.8 : 1.0) * dt;
                     const double candidateX = state->x + moveX / length * distance;
                     const double candidateY = state->y + moveY / length * distance;
-                    if (prototype::IsBlocked(candidateX, candidateY, state->realm))
+                    if (levels->IsBlocked(candidateX, candidateY, state->realm))
                     {
                         const double axisX = state->x + (moveX > 0.0f ? distance : -distance);
                         const double axisY = state->y + (moveY > 0.0f ? distance : -distance);
-                        if (moveX != 0.0f && !prototype::IsBlocked(axisX, state->y, state->realm))
+                        if (moveX != 0.0f && !levels->IsBlocked(axisX, state->y, state->realm))
                         {
                             moveY = 0.0f;
                         }
-                        else if (moveY != 0.0f
-                                 && !prototype::IsBlocked(state->x, axisY, state->realm))
+                        else if (moveY != 0.0f && !levels->IsBlocked(state->x, axisY, state->realm))
                         {
                             moveX = 0.0f;
                         }
@@ -988,6 +989,10 @@ namespace
             view.cameraY += (state->y - view.cameraY) * smoothing;
             view.attack = std::max(0.0f, view.attack - static_cast<float>(dt * 2.4));
             view.deathFlash = std::max(0.0f, view.deathFlash - static_cast<float>(dt * 1.1));
+        }
+        if (!captureMode)
+        {
+            levels->Update(dt, *state, view);
         }
         glutPostRedisplay();
         glutTimerFunc(16, Timer, 0);
@@ -1071,6 +1076,7 @@ int main(int argc, char** argv)
         return 1;
     }
     state.reset(new echo::GameState(!captureMode));
+    levels = std::make_unique<prototype::LevelManager>();
     if (captureMode)
     {
         state->realm = captureRealm;

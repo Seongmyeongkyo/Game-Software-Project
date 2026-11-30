@@ -1,0 +1,35 @@
+#include "stdafx.h"
+#include "CityLevel.h"
+#include "WorldActors.h"
+#include "WorldLayout.h"
+
+namespace prototype
+{
+    CityLevel::CityLevel()
+        : Level(0)
+    {
+        auto& landmarks = Group("landmarks");
+        landmarks.Spawn<DecorationActor>("cafe", DecorationKind::Cafe)
+            .SetPosition(layout::CafeX, layout::CafeY);
+        landmarks.Spawn<DecorationActor>("planter-west", DecorationKind::Planter)
+            .SetPosition(-3, -1);
+        landmarks.Spawn<DecorationActor>("planter-east", DecorationKind::Planter).SetPosition(3, 2);
+        landmarks.Spawn<DecorationActor>("bench-north", DecorationKind::Bench)
+            .SetPosition(-1.25, 3);
+        landmarks.Spawn<DecorationActor>("bench-south", DecorationKind::Bench).SetPosition(3, -4);
+        PlaceQuestActors();
+    }
+
+    void CityLevel::PopulateCell(Actor& cell, int x, int y)
+    {
+        if (layout::CityBuildingAt(x, y))
+        {
+            cell.Spawn<DecorationActor>("building", DecorationKind::Building).SetDrawDistance(15);
+        }
+        if (layout::Mod(x, 6) == 1 && layout::Mod(y, 6) == 1
+            && (std::abs(x) > 3 || std::abs(y) > 3))
+        {
+            cell.Spawn<DecorationActor>("lamp", DecorationKind::Lamp).SetDrawDistance(15);
+        }
+    }
+} // namespace prototype
