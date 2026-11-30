@@ -17,7 +17,7 @@ namespace prototype
 
     void SceneDrawing::Poly(std::initializer_list<Vec2> points, Color color)
     {
-        draw->Polygon(std::vector<Vec2>(points), color);
+        draw->Polygon(points, color);
     }
 
     void SceneDrawing::Label(float x,
@@ -39,25 +39,12 @@ namespace prototype
 
     void SceneDrawing::Ellipse(float x, float y, float rx, float ry, Color color)
     {
-        std::vector<Vec2> vertices;
-        for (int i = 0; i < 40; ++i)
-        {
-            float a = float(i * 2 * Pi / 40);
-            vertices.emplace_back(x + std::cos(a) * rx, y + std::sin(a) * ry);
-        }
-        draw->Polygon(vertices, color);
+        draw->Ellipse(x, y, rx, ry, 40, color);
     }
 
     void SceneDrawing::Ring(float x, float y, float rx, float ry, float thickness, Color color)
     {
-        Vec2 previous(x + rx, y);
-        for (int i = 1; i <= 64; ++i)
-        {
-            float a = float(i * 2 * Pi / 64);
-            Vec2 p(x + std::cos(a) * rx, y + std::sin(a) * ry);
-            draw->Line(previous, p, thickness, color);
-            previous = p;
-        }
+        draw->Ring(Vec2(x, y), rx, ry, thickness, color);
     }
 
     void SceneDrawing::AttackRange(double x, double y)
@@ -628,35 +615,6 @@ namespace prototype
                        40 + float(Hash(i, 1) % 30),
                        230,
                        C(lumia ? 0x213047 : 0x26314A, .33f));
-        }
-    }
-
-    void SceneDrawing::Tile(double x, double y, int cellX, int cellY)
-    {
-        const bool lumia = game->realm == 1;
-        const uint32_t seed = Hash(cellX, cellY);
-        const bool lot = !lumia && CityLotTile(cellX, cellY);
-        const bool plaza = PlazaTile(cellX, cellY) && !lot;
-        const bool road = lumia ? RoadGridTile(cellX, cellY) : CityRoadTile(cellX, cellY);
-        Color tile = lumia ? C(seed % 3 == 0 ? 0x24464B : 0x203E44)
-                           : C(road ? 0x26364A : (lot ? 0x465164 : 0x3A495C));
-        if (lumia && road)
-        {
-            tile = C(0x304C59);
-        }
-        Diamond(x, y, 47.3f, 23.5f, tile);
-        if (plaza)
-        {
-            Diamond(x, y, 45, 22, C(lumia ? 0x315D61 : 0x46566A));
-        }
-        if (road && Mod(cellX + cellY, 3) == 0 && !plaza)
-        {
-            draw->Line(Iso(x - .23, y), Iso(x + .23, y), 2, C(lumia ? 0x7FD5BB : 0xB7A68B, .45f));
-        }
-        if (lumia && seed % 19 == 0)
-        {
-            Vec2 p = Iso(x, y);
-            draw->Circle(p.x, p.y, 2, C(0x8DE2B8, .5f));
         }
     }
 

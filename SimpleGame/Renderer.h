@@ -8,7 +8,9 @@
 #include <tuple>
 #include <memory>
 #include <cstdint>
+#include <initializer_list>
 #include "PostProcess.h"
+#include "MeshCache.h"
 #include "Dependencies/glew.h"
 
 struct Color
@@ -47,6 +49,35 @@ struct Vec2
     }
 };
 
+struct RenderStats
+{
+    uint64_t frame = 0;
+    uint64_t gpuSampleFrame = 0;
+    double gpuMs = 0;
+    int viewportWidth = 0;
+    int viewportHeight = 0;
+    unsigned worldDraws = 0;
+    unsigned uiDraws = 0;
+    unsigned postDraws = 0;
+    unsigned textureCapacityFlushes = 0;
+    unsigned textEvictionFlushes = 0;
+    unsigned vertexCapacityFlushes = 0;
+    unsigned instancedDraws = 0;
+    unsigned terrainInstances = 0;
+    unsigned dynamicVertices = 0;
+    unsigned instancedVertices = 0;
+    unsigned streamBytes = 0;
+    unsigned textHits = 0;
+    unsigned textMisses = 0;
+    unsigned imageHits = 0;
+    unsigned imageMisses = 0;
+
+    unsigned DrawCalls() const
+    {
+        return worldDraws + uiDraws + postDraws;
+    }
+};
+
 // Painter-ordered drawing in a letterboxed 1440 x 900 logical canvas.
 class Renderer
 {
@@ -69,7 +100,17 @@ public:
 
     unsigned FrameDrawCalls() const
     {
-        return m_FrameDrawCalls;
+        return m_Stats.DrawCalls();
+    }
+
+    const RenderStats& FrameStats() const
+    {
+        return m_Stats;
+    }
+
+    mesh::Source MeshCacheSource() const
+    {
+        return m_MeshCacheSource;
     }
 
     void SetDrawOffset(Vec2 offset)
@@ -93,10 +134,14 @@ public:
     }
 
     void Polygon(const std::vector<Vec2>& vertices, Color color);
+    void Polygon(std::initializer_list<Vec2> vertices, Color color);
     void Rect(float x, float y, float width, float height, Color color);
     void RoundedRect(float x, float y, float width, float height, float radius, Color color);
     void Line(Vec2 start, Vec2 end, float thickness, Color color);
     void Circle(float x, float y, float radius, Color color);
+    void Ellipse(float x, float y, float rx, float ry, unsigned segments, Color color);
+    void Ring(Vec2 center, float rx, float ry, float thickness, Color color);
+    void TerrainTile(Vec2 center, unsigned flags);
     void Text(float x,
               float y,
               const std::wstring& text,
@@ -115,6 +160,9 @@ public:
     void DrawSolidRect(float x, float y, float z, float size, float r, float g, float b, float a);
 
 private:
+    static constexpr unsigned TextureSlots = 16;
+    static constexpr unsigned MaximumBatchVertices = 196608;
+
     struct Vertex
     {
         float x;
@@ -126,6 +174,14 @@ private:
         float b;
         float a;
         float emission;
+        float slot;
+    };
+
+    struct TerrainInstance
+    {
+        float x;
+        float y;
+        float variant;
     };
 
     struct TextTexture
@@ -138,8 +194,13 @@ private:
     };
 
     GLuint CompileProgram();
+    void InitializeTerrain();
+    void BeginGpuMeasurement();
     void Flush();
+    void FlushTerrain();
+    void CountDraw();
     void UseTexture(GLuint texture);
+    void DrawPolygon(const Vec2* vertices, size_t count, Color color);
     void Triangle(Vec2 a, Vec2 b, Vec2 c, Color color);
     void TexturedRect(float x, float y, float width, float height, Color color, float uEnd = 1.0f);
     TextTexture CreateTextTexture(const std::wstring& text, int pixels, int weight);
@@ -157,16 +218,30 @@ private:
     GLuint m_Program = 0;
     GLuint m_VertexArray = 0;
     GLuint m_VertexBuffer = 0;
-    GLuint m_WhiteTexture = 0;
-    GLuint m_BatchTexture = 0;
+    std::array<GLuint, TextureSlots> m_BatchTextures{};
+    unsigned m_TextureCount = 0;
+    float m_TextureSlot = 0;
+    GLuint m_TerrainVertexArray = 0;
+    GLuint m_TerrainInstanceBuffer = 0;
+    GLuint m_TerrainMeshBuffer = 0;
+    GLuint m_TerrainMeshTexture = 0;
+    GLint m_TerrainUniform = -1;
+    std::array<GLuint, 8> m_GpuQueries{};
+    std::array<uint64_t, 8> m_GpuQueryFrames{};
+    size_t m_GpuRead = 0;
+    size_t m_GpuPending = 0;
+    bool m_GpuQueryActive = false;
     GLint m_LinearSceneUniform = -1;
     bool m_InOverlay = false;
-    unsigned m_FrameDrawCalls = 0;
+    RenderStats m_Stats;
     Vec2 m_DrawOffset;
     bool m_SceneOffscreen = false;
     PostProcessSettings m_PostSettings;
     std::unique_ptr<PostProcess> m_PostProcess;
     std::vector<Vertex> m_Vertices;
+    std::vector<TerrainInstance> m_TerrainInstances;
+    std::unique_ptr<mesh::Catalog> m_Meshes;
+    mesh::Source m_MeshCacheSource = mesh::Source::GeneratedInMemory;
     std::map<std::tuple<std::wstring, int, int>, TextTexture> m_TextCache;
     uint64_t m_TextUseCounter = 0;
     std::map<std::wstring, TextTexture> m_ImageCache;

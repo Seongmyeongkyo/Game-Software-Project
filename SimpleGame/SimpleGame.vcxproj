@@ -166,6 +166,8 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="FrameProfiler.h" />
+    <ClInclude Include="MeshCache.h" />
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="PostProcess.h" />
     <ClInclude Include="GameState.h" />
@@ -189,6 +191,8 @@
     <ClInclude Include="targetver.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="FrameProfiler.cpp" />
+    <ClCompile Include="MeshCache.cpp" />
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="PostProcess.cpp" />
     <ClCompile Include="GameState.cpp" />

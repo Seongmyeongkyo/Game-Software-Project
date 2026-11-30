@@ -8,12 +8,11 @@ namespace prototype
     class TerrainTileActor : public Actor
     {
     public:
-        TerrainTileActor(int cellX, int cellY);
+        TerrainTileActor(int realm, int cellX, int cellY);
         void Draw(RenderContext& context) const override;
 
     private:
-        int m_CellX;
-        int m_CellY;
+        unsigned m_MeshFlags = 0;
     };
 
     enum class DecorationKind

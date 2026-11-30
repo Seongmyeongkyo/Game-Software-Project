@@ -7,18 +7,48 @@ namespace prototype
 {
     using namespace layout;
 
-    TerrainTileActor::TerrainTileActor(int cellX, int cellY)
-        : Actor("tile", ActorLayer::Ground),
-          m_CellX(cellX),
-          m_CellY(cellY)
+    TerrainTileActor::TerrainTileActor(int realm, int cellX, int cellY)
+        : Actor("tile", ActorLayer::Ground)
     {
+        const bool lumia = realm == 1;
+        const uint32_t seed = Hash(cellX, cellY);
+        const bool lot = !lumia && CityLotTile(cellX, cellY);
+        const bool plaza = PlazaTile(cellX, cellY) && !lot;
+        const bool road = lumia ? RoadGridTile(cellX, cellY) : CityRoadTile(cellX, cellY);
+        if (lumia)
+        {
+            m_MeshFlags |= mesh::Lumia;
+        }
+        if (lot)
+        {
+            m_MeshFlags |= mesh::Lot;
+        }
+        if (plaza)
+        {
+            m_MeshFlags |= mesh::Plaza;
+        }
+        if (road)
+        {
+            m_MeshFlags |= mesh::Road;
+        }
+        if (seed % 3 == 0)
+        {
+            m_MeshFlags |= mesh::Alternate;
+        }
+        if (road && Mod(cellX + cellY, 3) == 0 && !plaza)
+        {
+            m_MeshFlags |= mesh::Marking;
+        }
+        if (lumia && seed % 19 == 0)
+        {
+            m_MeshFlags |= mesh::Sparkle;
+        }
     }
 
     void TerrainTileActor::Draw(RenderContext& context) const
     {
-        SceneDrawing drawing(context);
         const auto p = WorldPosition();
-        drawing.Tile(p.x, p.y, m_CellX, m_CellY);
+        context.renderer.TerrainTile(SceneDrawing(context).Iso(p.x, p.y), m_MeshFlags);
     }
 
     DecorationActor::DecorationActor(std::string name, DecorationKind kind)

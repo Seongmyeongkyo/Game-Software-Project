@@ -24,11 +24,10 @@ but WITHOUT ANY WARRANTY.
 #include "Renderer.h"
 #include "GameState.h"
 #include "LevelManager.h"
+#include "FrameProfiler.h"
 #include <algorithm>
 #include <cctype>
-#include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -42,6 +41,7 @@ namespace
     std::unique_ptr<Renderer> renderer;
     std::unique_ptr<echo::GameState> state;
     prototype::View view;
+    FrameProfiler profiler;
     std::unique_ptr<prototype::LevelManager> levels;
     bool keys[256] = {};
     bool arrowLeft = false;
@@ -166,45 +166,25 @@ namespace
         return saved;
     }
 
-    void LogFramePerformance(unsigned drawCalls)
+    const char* ProfileView()
     {
-        using Clock = std::chrono::steady_clock;
-        const auto now = Clock::now();
-        static auto intervalStart = now;
-        static bool started = false;
-        static unsigned frames = 0;
-        static uint64_t totalDrawCalls = 0;
-        static unsigned minDrawCalls = 0;
-        static unsigned maxDrawCalls = 0;
-
-        if (!started)
+        if (view.dialogueOpen)
         {
-            started = true;
-            return;
+            return view.dialogue.CinematicActive() ? "cinematic" : "dialogue";
         }
-
-        minDrawCalls = frames == 0 ? drawCalls : std::min(minDrawCalls, drawCalls);
-        maxDrawCalls = frames == 0 ? drawCalls : std::max(maxDrawCalls, drawCalls);
-        ++frames;
-        totalDrawCalls += drawCalls;
-
-        const double seconds = std::chrono::duration<double>(now - intervalStart).count();
-        if (seconds < 1.0)
+        if (view.questsOpen)
         {
-            return;
+            return "quests";
         }
-
-        std::printf("[Perf] FPS %.1f | Draw calls/frame %u (avg %.1f, min %u, max %u)\n",
-                    frames / seconds,
-                    drawCalls,
-                    static_cast<double>(totalDrawCalls) / frames,
-                    minDrawCalls,
-                    maxDrawCalls);
-        std::fflush(stdout);
-
-        intervalStart = now;
-        frames = 0;
-        totalDrawCalls = 0;
+        if (view.journalOpen)
+        {
+            return "journal";
+        }
+        if (view.helpOpen)
+        {
+            return "help";
+        }
+        return "play";
     }
 
     void RenderScene()
@@ -213,6 +193,7 @@ namespace
         {
             return;
         }
+        const auto renderStart = FrameProfiler::Clock::now();
         renderer->BeginFrame(state->realm == 0 ? Color(0.025f, 0.035f, 0.065f, 1.0f)
                                                : Color(0.026f, 0.025f, 0.065f, 1.0f));
         levels->Render(*renderer, *state, view);
@@ -225,10 +206,19 @@ namespace
             ExitGame();
             return;
         }
+        const auto swapStart = FrameProfiler::Clock::now();
         glutSwapBuffers();
         if (!captureMode)
         {
-            LogFramePerformance(renderer->FrameDrawCalls());
+            profiler.Record(renderer->FrameStats(),
+                            renderer->PostProcessing(),
+                            state->realm,
+                            ProfileView(),
+                            state->x,
+                            state->y,
+                            renderStart,
+                            swapStart,
+                            FrameProfiler::Clock::now());
         }
     }
 
@@ -1156,6 +1146,7 @@ int main(int argc, char** argv)
     if (!captureMode)
     {
         EnsureWalkablePosition();
+        profiler.Start(mesh::SourceName(renderer->MeshCacheSource()));
     }
     view.cameraX = state->x;
     view.cameraY = state->y;

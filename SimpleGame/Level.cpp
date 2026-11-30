@@ -122,7 +122,7 @@ namespace prototype
         }
         auto& cell = Group("terrain").Spawn<Actor>(name);
         cell.SetPosition(x, y);
-        cell.Spawn<TerrainTileActor>(x, y);
+        cell.Spawn<TerrainTileActor>(m_Realm, x, y);
         PopulateCell(cell, x, y);
         m_Cells.emplace(key, &cell);
         return cell;

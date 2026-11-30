@@ -60,7 +60,6 @@ namespace prototype
         void Bench(double x, double y);
         void DiscoveryMarker(int cx, int cy, double x, double y);
         void Backdrop();
-        void Tile(double x, double y, int cellX, int cellY);
         void Hub(double x, double y);
         void Arena(double x, double y);
         void AmbientParticle(int index);

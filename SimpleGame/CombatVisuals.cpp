@@ -22,21 +22,12 @@ namespace combat_visuals
 
         void Poly(Renderer& renderer, std::initializer_list<Vec2> points, Color color)
         {
-            renderer.Polygon(std::vector<Vec2>(points), color);
+            renderer.Polygon(points, color);
         }
 
         void Ellipse(Renderer& renderer, Vec2 center, float rx, float ry, Color color)
         {
-            std::vector<Vec2> vertices;
-
-            for (int index = 0; index < 40; ++index)
-            {
-                const float angle = static_cast<float>(index * 2.0 * Pi / 40.0);
-                vertices.emplace_back(center.x + std::cos(angle) * rx,
-                                      center.y + std::sin(angle) * ry);
-            }
-
-            renderer.Polygon(vertices, color);
+            renderer.Ellipse(center.x, center.y, rx, ry, 40, color);
         }
 
         void Ring(Renderer& renderer,
@@ -46,15 +37,7 @@ namespace combat_visuals
                   Color color,
                   float thickness = 1.5f)
         {
-            Vec2 previous(center.x + rx, center.y);
-
-            for (int index = 1; index <= 64; ++index)
-            {
-                const float angle = static_cast<float>(index * 2.0 * Pi / 64.0);
-                const Vec2 point(center.x + std::cos(angle) * rx, center.y + std::sin(angle) * ry);
-                renderer.Line(previous, point, thickness, color);
-                previous = point;
-            }
+            renderer.Ring(center, rx, ry, thickness, color);
         }
 
         void Panel(Renderer& renderer, float x, float y, float width, float height)

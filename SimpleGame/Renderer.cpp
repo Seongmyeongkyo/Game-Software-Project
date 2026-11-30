@@ -19,7 +19,6 @@ namespace
 {
     const float CanvasWidth = 1440.0f;
     const float CanvasHeight = 900.0f;
-    const float Pi = 3.14159265358979323846f;
 
     GLuint MakeShader(GLenum type, const char* source)
     {
@@ -83,19 +82,32 @@ Renderer::Renderer(int width, int height)
                           GL_FALSE,
                           sizeof(Vertex),
                           reinterpret_cast<void*>(offsetof(Vertex, emission)));
-    const unsigned char white[] = {255, 255, 255, 255};
-    glGenTextures(1, &m_WhiteTexture);
-    glBindTexture(GL_TEXTURE_2D, m_WhiteTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glEnableVertexAttribArray(4);
+    glVertexAttribPointer(4,
+                          1,
+                          GL_FLOAT,
+                          GL_FALSE,
+                          sizeof(Vertex),
+                          reinterpret_cast<void*>(offsetof(Vertex, slot)));
     glUseProgram(m_Program);
-    glUniform1i(glGetUniformLocation(m_Program, "u_Texture"), 0);
+    GLint units[TextureSlots];
+    for (unsigned index = 0; index < TextureSlots; ++index)
+    {
+        units[index] = static_cast<GLint>(index);
+    }
+    glUniform1iv(glGetUniformLocation(m_Program, "u_Textures[0]"), TextureSlots, units);
+    glUniform1i(glGetUniformLocation(m_Program, "u_TerrainMesh"), TextureSlots);
+    m_TerrainUniform = glGetUniformLocation(m_Program, "u_Terrain");
     m_LinearSceneUniform = glGetUniformLocation(m_Program, "u_LinearScene");
     m_Vertices.reserve(24576);
-    m_Initialized = m_VertexArray != 0 && m_VertexBuffer != 0 && m_WhiteTexture != 0;
+    m_Initialized = m_VertexArray != 0 && m_VertexBuffer != 0;
+    if (m_Initialized)
+    {
+        m_Meshes = std::make_unique<mesh::Catalog>();
+        m_MeshCacheSource = mesh::Load(*m_Meshes);
+        InitializeTerrain();
+        glGenQueries(static_cast<GLsizei>(m_GpuQueries.size()), m_GpuQueries.data());
+    }
     m_PostProcess.reset(new PostProcess());
     if (!m_PostProcess->Initialize())
     {
@@ -106,16 +118,17 @@ Renderer::Renderer(int width, int height)
 
 Renderer::~Renderer()
 {
+    glDeleteQueries(static_cast<GLsizei>(m_GpuQueries.size()), m_GpuQueries.data());
     m_PostProcess.reset();
+    glDeleteTextures(1, &m_TerrainMeshTexture);
+    glDeleteBuffers(1, &m_TerrainMeshBuffer);
+    glDeleteBuffers(1, &m_TerrainInstanceBuffer);
+    glDeleteVertexArrays(1, &m_TerrainVertexArray);
     ClearTextCache();
     ClearImageCache();
     if (m_ImageDecoderToken)
     {
         Gdiplus::GdiplusShutdown(static_cast<ULONG_PTR>(m_ImageDecoderToken));
-    }
-    if (m_WhiteTexture)
-    {
-        glDeleteTextures(1, &m_WhiteTexture);
     }
     if (m_VertexBuffer)
     {
@@ -138,6 +151,12 @@ layout(location = 0) in vec2 a_Position;
 layout(location = 1) in vec2 a_UV;
 layout(location = 2) in vec4 a_Color;
 layout(location = 3) in float a_Emission;
+layout(location = 4) in float a_TextureSlot;
+layout(location = 5) in vec3 a_TerrainInstance;
+uniform bool u_Terrain;
+uniform samplerBuffer u_TerrainMesh;
+uniform int u_TileVertices;
+flat out int v_TextureSlot;
 
 out vec2 v_UV;
 out vec4 v_Color;
@@ -145,10 +164,21 @@ out float v_Emission;
 
 void main()
 {
+    vec2 position = a_Position;
+    v_TextureSlot = int(a_TextureSlot);
     v_UV = a_UV;
     v_Color = a_Color;
     v_Emission = a_Emission;
-    gl_Position = vec4(a_Position.x / 720.0 - 1.0, 1.0 - a_Position.y / 450.0, 0.0, 1.0);
+    if (u_Terrain)
+    {
+        int index = 2 * (int(a_TerrainInstance.z) * u_TileVertices + gl_VertexID);
+        position = a_TerrainInstance.xy + texelFetch(u_TerrainMesh, index).xy;
+        v_Color = texelFetch(u_TerrainMesh, index + 1);
+        v_TextureSlot = 0;
+        v_UV = vec2(0.5);
+        v_Emission = 0.0;
+    }
+    gl_Position = vec4(position.x / 720.0 - 1.0, 1.0 - position.y / 450.0, 0.0, 1.0);
 }
 )GLSL";
 
@@ -157,7 +187,8 @@ in vec2 v_UV;
 in vec4 v_Color;
 in float v_Emission;
 
-uniform sampler2D u_Texture;
+uniform sampler2D u_Textures[16];
+flat in int v_TextureSlot;
 uniform bool u_LinearScene;
 
 out vec4 FragColor;
@@ -167,9 +198,33 @@ vec3 linearize(vec3 c)
     return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
 }
 
+// GLSL 3.30 requires constant sampler indices. The textures have one mip level.
+vec4 sampleBatch()
+{
+    switch (v_TextureSlot)
+    {
+    case 1: return textureLod(u_Textures[1], v_UV, 0.0);
+    case 2: return textureLod(u_Textures[2], v_UV, 0.0);
+    case 3: return textureLod(u_Textures[3], v_UV, 0.0);
+    case 4: return textureLod(u_Textures[4], v_UV, 0.0);
+    case 5: return textureLod(u_Textures[5], v_UV, 0.0);
+    case 6: return textureLod(u_Textures[6], v_UV, 0.0);
+    case 7: return textureLod(u_Textures[7], v_UV, 0.0);
+    case 8: return textureLod(u_Textures[8], v_UV, 0.0);
+    case 9: return textureLod(u_Textures[9], v_UV, 0.0);
+    case 10: return textureLod(u_Textures[10], v_UV, 0.0);
+    case 11: return textureLod(u_Textures[11], v_UV, 0.0);
+    case 12: return textureLod(u_Textures[12], v_UV, 0.0);
+    case 13: return textureLod(u_Textures[13], v_UV, 0.0);
+    case 14: return textureLod(u_Textures[14], v_UV, 0.0);
+    case 15: return textureLod(u_Textures[15], v_UV, 0.0);
+    default: return vec4(1.0);
+    }
+}
+
 void main()
 {
-    vec4 c = v_Color * texture(u_Texture, v_UV);
+    vec4 c = v_Color * sampleBatch();
 
     if (u_LinearScene)
     {
@@ -236,14 +291,23 @@ void Renderer::Resize(int width, int height)
 
 void Renderer::BeginFrame(Color background)
 {
-    m_FrameDrawCalls = 0;
+    const auto previousStats = m_Stats;
+    m_Stats = {};
+    m_Stats.frame = previousStats.frame + 1;
+    m_Stats.gpuSampleFrame = previousStats.gpuSampleFrame;
+    m_Stats.gpuMs = previousStats.gpuMs;
+    m_Stats.viewportWidth = m_ViewportWidth;
+    m_Stats.viewportHeight = m_ViewportHeight;
     m_DrawOffset = Vec2();
     if (!m_Initialized)
     {
         return;
     }
+    BeginGpuMeasurement();
     m_Vertices.clear();
-    m_BatchTexture = m_WhiteTexture;
+    m_TerrainInstances.clear();
+    m_TextureCount = 1;
+    m_TextureSlot = 0;
     m_InOverlay = false;
     m_SceneOffscreen = false;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -274,6 +338,7 @@ void Renderer::BeginFrame(Color background)
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(m_Program);
+    glUniform1i(m_TerrainUniform, GL_FALSE);
     glUniform1i(m_LinearSceneUniform, m_SceneOffscreen ? 1 : 0);
     glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(m_VertexArray);
@@ -285,14 +350,15 @@ void Renderer::BeginOverlay()
     {
         return;
     }
+    FlushTerrain();
     Flush();
     if (m_SceneOffscreen)
     {
-        m_FrameDrawCalls += m_PostProcess->Composite(m_ViewportX,
-                                                     m_ViewportY,
-                                                     m_ViewportWidth,
-                                                     m_ViewportHeight,
-                                                     m_PostSettings);
+        m_Stats.postDraws += m_PostProcess->Composite(m_ViewportX,
+                                                      m_ViewportY,
+                                                      m_ViewportWidth,
+                                                      m_ViewportHeight,
+                                                      m_PostSettings);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(m_ViewportX, m_ViewportY, m_ViewportWidth, m_ViewportHeight);
@@ -300,10 +366,12 @@ void Renderer::BeginOverlay()
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(m_Program);
+    glUniform1i(m_TerrainUniform, GL_FALSE);
     glUniform1i(m_LinearSceneUniform, 0);
     glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(m_VertexArray);
-    m_BatchTexture = m_WhiteTexture;
+    m_TextureCount = 1;
+    m_TextureSlot = 0;
     m_InOverlay = true;
 }
 
@@ -317,32 +385,169 @@ void Renderer::EndFrame()
     Flush();
     glBindVertexArray(0);
     glUseProgram(0);
+    if (m_GpuQueryActive)
+    {
+        glEndQuery(GL_TIME_ELAPSED);
+        m_GpuQueryActive = false;
+    }
+}
+
+void Renderer::BeginGpuMeasurement()
+{
+    // Read only completed queries. A busy GPU can fill the ring and skip a sample.
+    while (m_GpuPending > 0)
+    {
+        GLint available = GL_FALSE;
+        glGetQueryObjectiv(m_GpuQueries[m_GpuRead], GL_QUERY_RESULT_AVAILABLE, &available);
+        if (!available)
+        {
+            break;
+        }
+        GLuint64 elapsedNs = 0;
+        glGetQueryObjectui64v(m_GpuQueries[m_GpuRead], GL_QUERY_RESULT, &elapsedNs);
+        m_Stats.gpuSampleFrame = m_GpuQueryFrames[m_GpuRead];
+        m_Stats.gpuMs = elapsedNs / 1000000.0;
+        m_GpuRead = (m_GpuRead + 1) % m_GpuQueries.size();
+        --m_GpuPending;
+    }
+    if (m_GpuQueries.front() && m_GpuPending < m_GpuQueries.size())
+    {
+        const size_t write = (m_GpuRead + m_GpuPending) % m_GpuQueries.size();
+        glBeginQuery(GL_TIME_ELAPSED, m_GpuQueries[write]);
+        m_GpuQueryFrames[write] = m_Stats.frame;
+        ++m_GpuPending;
+        m_GpuQueryActive = true;
+    }
+}
+
+void Renderer::InitializeTerrain()
+{
+    static_assert(sizeof(mesh::TileVertex) == 8 * sizeof(float));
+    glGenVertexArrays(1, &m_TerrainVertexArray);
+    glGenBuffers(1, &m_TerrainInstanceBuffer);
+    glGenBuffers(1, &m_TerrainMeshBuffer);
+    glGenTextures(1, &m_TerrainMeshTexture);
+    glBindVertexArray(m_TerrainVertexArray);
+    glBindBuffer(GL_ARRAY_BUFFER, m_TerrainInstanceBuffer);
+    glEnableVertexAttribArray(5);
+    glVertexAttribPointer(5, 3, GL_FLOAT, GL_FALSE, sizeof(TerrainInstance), nullptr);
+    glVertexAttribDivisor(5, 1);
+    glBindBuffer(GL_TEXTURE_BUFFER, m_TerrainMeshBuffer);
+    glBufferData(GL_TEXTURE_BUFFER,
+                 sizeof(m_Meshes->tiles),
+                 m_Meshes->tiles.data(),
+                 GL_STATIC_DRAW);
+    glBindTexture(GL_TEXTURE_BUFFER, m_TerrainMeshTexture);
+    glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, m_TerrainMeshBuffer);
+    glBindTexture(GL_TEXTURE_BUFFER, 0);
+    glBindBuffer(GL_TEXTURE_BUFFER, 0);
+    glBindVertexArray(m_VertexArray);
+    glUniform1i(glGetUniformLocation(m_Program, "u_TileVertices"), mesh::TileVertices);
+    m_TerrainInstances.reserve(1024);
+}
+
+void Renderer::CountDraw()
+{
+    if (m_InOverlay)
+    {
+        ++m_Stats.uiDraws;
+    }
+    else
+    {
+        ++m_Stats.worldDraws;
+    }
 }
 
 void Renderer::Flush()
 {
-    if (m_Vertices.empty())
+    if (!m_Vertices.empty())
+    {
+        for (unsigned slot = 1; slot < m_TextureCount; ++slot)
+        {
+            glActiveTexture(GL_TEXTURE0 + slot);
+            glBindTexture(GL_TEXTURE_2D, m_BatchTextures[slot]);
+        }
+        glActiveTexture(GL_TEXTURE0);
+        glBindBuffer(GL_ARRAY_BUFFER, m_VertexBuffer);
+        const size_t bytes = m_Vertices.size() * sizeof(Vertex);
+        glBufferData(GL_ARRAY_BUFFER, bytes, m_Vertices.data(), GL_STREAM_DRAW);
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(m_Vertices.size()));
+        CountDraw();
+        m_Stats.dynamicVertices += static_cast<unsigned>(m_Vertices.size());
+        m_Stats.streamBytes += static_cast<unsigned>(bytes);
+        m_Vertices.clear();
+    }
+    m_TextureCount = 1;
+    m_TextureSlot = 0;
+}
+
+void Renderer::FlushTerrain()
+{
+    if (m_TerrainInstances.empty())
     {
         return;
     }
-    glBindTexture(GL_TEXTURE_2D, m_BatchTexture);
-    glBindBuffer(GL_ARRAY_BUFFER, m_VertexBuffer);
-    glBufferData(GL_ARRAY_BUFFER,
-                 m_Vertices.size() * sizeof(Vertex),
-                 m_Vertices.data(),
-                 GL_STREAM_DRAW);
-    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(m_Vertices.size()));
-    ++m_FrameDrawCalls;
-    m_Vertices.clear();
+    glBindVertexArray(m_TerrainVertexArray);
+    glBindBuffer(GL_ARRAY_BUFFER, m_TerrainInstanceBuffer);
+    const size_t bytes = m_TerrainInstances.size() * sizeof(TerrainInstance);
+    glBufferData(GL_ARRAY_BUFFER, bytes, m_TerrainInstances.data(), GL_STREAM_DRAW);
+    glActiveTexture(GL_TEXTURE0 + TextureSlots);
+    glBindTexture(GL_TEXTURE_BUFFER, m_TerrainMeshTexture);
+    glActiveTexture(GL_TEXTURE0);
+    glUniform1i(m_TerrainUniform, GL_TRUE);
+    const auto count = static_cast<GLsizei>(m_TerrainInstances.size());
+    glDrawArraysInstanced(GL_TRIANGLES, 0, mesh::TileVertices, count);
+    glUniform1i(m_TerrainUniform, GL_FALSE);
+    glBindVertexArray(m_VertexArray);
+    CountDraw();
+    ++m_Stats.instancedDraws;
+    m_Stats.terrainInstances += count;
+    m_Stats.instancedVertices += mesh::TileVertices * count;
+    m_Stats.streamBytes += static_cast<unsigned>(bytes);
+    m_TerrainInstances.clear();
+}
+
+void Renderer::TerrainTile(Vec2 center, unsigned flags)
+{
+    if (!m_Initialized || flags >= mesh::TileVariants)
+    {
+        return;
+    }
+    if (!m_Vertices.empty())
+    {
+        Flush();
+    }
+    if (m_TerrainInstances.size() >= 2048)
+    {
+        FlushTerrain();
+    }
+    m_TerrainInstances.push_back(
+        {center.x + m_DrawOffset.x, center.y + m_DrawOffset.y, static_cast<float>(flags)});
 }
 
 void Renderer::UseTexture(GLuint texture)
 {
-    if (m_BatchTexture != texture)
+    // Keep scene graph submission order even when switching vertex paths.
+    FlushTerrain();
+    if (m_Vertices.size() >= MaximumBatchVertices)
     {
+        ++m_Stats.vertexCapacityFlushes;
         Flush();
-        m_BatchTexture = texture;
     }
+    const auto end = m_BatchTextures.begin() + m_TextureCount;
+    const auto found = std::find(m_BatchTextures.begin(), end, texture);
+    if (found != end)
+    {
+        m_TextureSlot = static_cast<float>(found - m_BatchTextures.begin());
+        return;
+    }
+    if (m_TextureCount == TextureSlots)
+    {
+        ++m_Stats.textureCapacityFlushes;
+        Flush();
+    }
+    m_TextureSlot = static_cast<float>(m_TextureCount);
+    m_BatchTextures[m_TextureCount++] = texture;
 }
 
 void Renderer::Triangle(Vec2 a, Vec2 b, Vec2 c, Color color)
@@ -353,19 +558,32 @@ void Renderer::Triangle(Vec2 a, Vec2 b, Vec2 c, Color color)
     b.y += m_DrawOffset.y;
     c.x += m_DrawOffset.x;
     c.y += m_DrawOffset.y;
-    m_Vertices.push_back({a.x, a.y, .5f, .5f, color.r, color.g, color.b, color.a, color.emission});
-    m_Vertices.push_back({b.x, b.y, .5f, .5f, color.r, color.g, color.b, color.a, color.emission});
-    m_Vertices.push_back({c.x, c.y, .5f, .5f, color.r, color.g, color.b, color.a, color.emission});
+    m_Vertices.push_back(
+        {a.x, a.y, .5f, .5f, color.r, color.g, color.b, color.a, color.emission, m_TextureSlot});
+    m_Vertices.push_back(
+        {b.x, b.y, .5f, .5f, color.r, color.g, color.b, color.a, color.emission, m_TextureSlot});
+    m_Vertices.push_back(
+        {c.x, c.y, .5f, .5f, color.r, color.g, color.b, color.a, color.emission, m_TextureSlot});
 }
 
 void Renderer::Polygon(const std::vector<Vec2>& vertices, Color color)
 {
-    if (!m_Initialized || vertices.size() < 3 || color.a <= 0)
+    DrawPolygon(vertices.data(), vertices.size(), color);
+}
+
+void Renderer::Polygon(std::initializer_list<Vec2> vertices, Color color)
+{
+    DrawPolygon(vertices.begin(), vertices.size(), color);
+}
+
+void Renderer::DrawPolygon(const Vec2* vertices, size_t count, Color color)
+{
+    if (!m_Initialized || count < 3 || color.a <= 0)
     {
         return;
     }
-    UseTexture(m_WhiteTexture);
-    for (size_t i = 1; i + 1 < vertices.size(); ++i)
+    UseTexture(0);
+    for (size_t i = 1; i + 1 < count; ++i)
     {
         Triangle(vertices[0], vertices[i], vertices[i + 1], color);
     }
@@ -377,7 +595,7 @@ void Renderer::Rect(float x, float y, float width, float height, Color color)
     {
         return;
     }
-    UseTexture(m_WhiteTexture);
+    UseTexture(0);
     Triangle(Vec2(x, y), Vec2(x + width, y), Vec2(x + width, y + height), color);
     Triangle(Vec2(x, y), Vec2(x + width, y + height), Vec2(x, y + height), color);
 }
@@ -394,23 +612,29 @@ void Renderer::RoundedRect(float x, float y, float width, float height, float ra
         Rect(x, y, width, height, color);
         return;
     }
-    std::vector<Vec2> vertices;
-    vertices.reserve(36);
+    if (!m_Initialized || color.a <= 0)
+    {
+        return;
+    }
     const Vec2 centers[] = {Vec2(x + width - radius, y + radius),
                             Vec2(x + width - radius, y + height - radius),
                             Vec2(x + radius, y + height - radius),
                             Vec2(x + radius, y + radius)};
-    for (int corner = 0; corner < 4; ++corner)
+    const auto point = [&](size_t index)
     {
-        float first = -Pi * .5f + corner * Pi * .5f;
-        for (int step = 0; step <= 8; ++step)
-        {
-            float angle = first + step * Pi / 16.0f;
-            vertices.push_back(Vec2(centers[corner].x + std::cos(angle) * radius,
-                                    centers[corner].y + std::sin(angle) * radius));
-        }
+        const auto offset = m_Meshes->corners[index];
+        const auto center = centers[index / 9];
+        return Vec2(center.x + offset.x * radius, center.y + offset.y * radius);
+    };
+    UseTexture(0);
+    const Vec2 first = point(0);
+    Vec2 previous = point(1);
+    for (size_t index = 2; index < m_Meshes->corners.size(); ++index)
+    {
+        const Vec2 next = point(index);
+        Triangle(first, previous, next, color);
+        previous = next;
     }
-    Polygon(vertices, color);
 }
 
 void Renderer::Line(Vec2 start, Vec2 end, float thickness, Color color)
@@ -442,16 +666,52 @@ void Renderer::Circle(float x, float y, float radius, Color color)
     {
         return;
     }
-    UseTexture(m_WhiteTexture);
-    int segments = std::max(16, std::min(80, static_cast<int>(radius * 1.5f)));
-    for (int segment = 0; segment < segments; ++segment)
+    UseTexture(0);
+    const auto segments = static_cast<unsigned>(std::clamp(radius * 1.5f, 16.0f, 80.0f));
+    const auto& arc = m_Meshes->arcs[segments];
+    for (unsigned segment = 0; segment < segments; ++segment)
     {
-        float a = segment * (2 * Pi / segments);
-        float b = (segment + 1) * (2 * Pi / segments);
+        const auto a = arc[segment];
+        const auto b = arc[segment + 1];
         Triangle(Vec2(x, y),
-                 Vec2(x + std::cos(a) * radius, y + std::sin(a) * radius),
-                 Vec2(x + std::cos(b) * radius, y + std::sin(b) * radius),
+                 Vec2(x + a.x * radius, y + a.y * radius),
+                 Vec2(x + b.x * radius, y + b.y * radius),
                  color);
+    }
+}
+
+void Renderer::Ring(Vec2 center, float rx, float ry, float thickness, Color color)
+{
+    if (!m_Initialized || color.a <= 0 || thickness <= 0)
+    {
+        return;
+    }
+
+    const auto& arc = m_Meshes->arcs[64];
+    Vec2 previous(center.x + rx, center.y);
+    for (unsigned index = 1; index <= 64; ++index)
+    {
+        const Vec2 point(center.x + arc[index].x * rx, center.y + arc[index].y * ry);
+        Line(previous, point, thickness, color);
+        previous = point;
+    }
+}
+
+void Renderer::Ellipse(float x, float y, float rx, float ry, unsigned segments, Color color)
+{
+    if (!m_Initialized || rx <= 0 || ry <= 0 || color.a <= 0)
+    {
+        return;
+    }
+    UseTexture(0);
+    segments = std::clamp(segments, 16u, mesh::ArcSegments);
+    const auto& arc = m_Meshes->arcs[segments];
+    const Vec2 first(x + rx, y);
+    for (unsigned index = 1; index + 1 < segments; ++index)
+    {
+        const auto a = arc[index];
+        const auto b = arc[index + 1];
+        Triangle(first, Vec2(x + a.x * rx, y + a.y * ry), Vec2(x + b.x * rx, y + b.y * ry), color);
     }
 }
 
@@ -459,12 +719,31 @@ void Renderer::TexturedRect(float x, float y, float width, float height, Color c
 {
     x += m_DrawOffset.x;
     y += m_DrawOffset.y;
-    const Vertex vertices[] = {{x, y, 0, 0, color.r, color.g, color.b, color.a},
-                               {x + width, y, uEnd, 0, color.r, color.g, color.b, color.a},
-                               {x + width, y + height, uEnd, 1, color.r, color.g, color.b, color.a},
-                               {x, y, 0, 0, color.r, color.g, color.b, color.a},
-                               {x + width, y + height, uEnd, 1, color.r, color.g, color.b, color.a},
-                               {x, y + height, 0, 1, color.r, color.g, color.b, color.a}};
+    const Vertex vertices[] = {
+        {x, y, 0, 0, color.r, color.g, color.b, color.a, color.emission, m_TextureSlot},
+        {x + width, y, uEnd, 0, color.r, color.g, color.b, color.a, color.emission, m_TextureSlot},
+        {x + width,
+         y + height,
+         uEnd,
+         1,
+         color.r,
+         color.g,
+         color.b,
+         color.a,
+         color.emission,
+         m_TextureSlot},
+        {x, y, 0, 0, color.r, color.g, color.b, color.a, color.emission, m_TextureSlot},
+        {x + width,
+         y + height,
+         uEnd,
+         1,
+         color.r,
+         color.g,
+         color.b,
+         color.a,
+         color.emission,
+         m_TextureSlot},
+        {x, y + height, 0, 1, color.r, color.g, color.b, color.a, color.emission, m_TextureSlot}};
     m_Vertices.insert(m_Vertices.end(), vertices, vertices + 6);
 }
 
@@ -641,7 +920,7 @@ void Renderer::Text(float x,
     auto found = m_TextCache.find(key);
     if (found == m_TextCache.end())
     {
-        Flush();
+        ++m_Stats.textMisses;
         if (m_TextCache.size() >= 1024)
         {
             auto oldest = std::min_element(m_TextCache.begin(),
@@ -650,9 +929,12 @@ void Renderer::Text(float x,
                                            {
                                                return left.second.lastUsed < right.second.lastUsed;
                                            });
-            if (m_BatchTexture == oldest->second.texture)
+            // A queued batch may still reference the texture being evicted.
+            const auto end = m_BatchTextures.begin() + m_TextureCount;
+            if (std::find(m_BatchTextures.begin(), end, oldest->second.texture) != end)
             {
-                m_BatchTexture = m_WhiteTexture;
+                ++m_Stats.textEvictionFlushes;
+                Flush();
             }
             glDeleteTextures(1, &oldest->second.texture);
             m_TextCache.erase(oldest);
@@ -663,6 +945,10 @@ void Renderer::Text(float x,
             return;
         }
         found = m_TextCache.emplace(key, created).first;
+    }
+    else
+    {
+        ++m_Stats.textHits;
     }
     auto& texture = found->second;
     texture.lastUsed = ++m_TextUseCounter;
@@ -847,8 +1133,7 @@ bool Renderer::Image(const std::wstring& relativePath,
 
     if (found == m_ImageCache.end())
     {
-        // Texture creation may change the current GL binding, so finish the old batch first.
-        Flush();
+        ++m_Stats.imageMisses;
         const TextTexture loaded = CreateImageTexture(relativePath);
         found = m_ImageCache.emplace(relativePath, loaded).first;
 
@@ -858,6 +1143,10 @@ bool Renderer::Image(const std::wstring& relativePath,
         }
     }
 
+    else
+    {
+        ++m_Stats.imageHits;
+    }
     const TextTexture& image = found->second;
 
     if (!image.texture)
@@ -907,12 +1196,30 @@ bool Renderer::Image(const std::wstring& relativePath,
     x += m_DrawOffset.x;
     y += m_DrawOffset.y;
     const Vertex vertices[] = {
-        {x, y, u0, v0, tint.r, tint.g, tint.b, tint.a, tint.emission},
-        {x + width, y, u1, v0, tint.r, tint.g, tint.b, tint.a, tint.emission},
-        {x + width, y + height, u1, v1, tint.r, tint.g, tint.b, tint.a, tint.emission},
-        {x, y, u0, v0, tint.r, tint.g, tint.b, tint.a, tint.emission},
-        {x + width, y + height, u1, v1, tint.r, tint.g, tint.b, tint.a, tint.emission},
-        {x, y + height, u0, v1, tint.r, tint.g, tint.b, tint.a, tint.emission}};
+        {x, y, u0, v0, tint.r, tint.g, tint.b, tint.a, tint.emission, m_TextureSlot},
+        {x + width, y, u1, v0, tint.r, tint.g, tint.b, tint.a, tint.emission, m_TextureSlot},
+        {x + width,
+         y + height,
+         u1,
+         v1,
+         tint.r,
+         tint.g,
+         tint.b,
+         tint.a,
+         tint.emission,
+         m_TextureSlot},
+        {x, y, u0, v0, tint.r, tint.g, tint.b, tint.a, tint.emission, m_TextureSlot},
+        {x + width,
+         y + height,
+         u1,
+         v1,
+         tint.r,
+         tint.g,
+         tint.b,
+         tint.a,
+         tint.emission,
+         m_TextureSlot},
+        {x, y + height, u0, v1, tint.r, tint.g, tint.b, tint.a, tint.emission, m_TextureSlot}};
     m_Vertices.insert(m_Vertices.end(), vertices, vertices + 6);
     return true;
 }
