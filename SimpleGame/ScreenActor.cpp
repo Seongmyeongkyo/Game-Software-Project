@@ -25,7 +25,7 @@ namespace prototype
             break;
         case ScreenElement::QuestTracker:
             SetContentVisible(!view.dialogueOpen && !view.journalOpen && !view.helpOpen
-                              && !view.questsOpen);
+                              && !view.questsOpen && !view.shopNpc);
             break;
         case ScreenElement::CombatHud:
             SetContentVisible(!cinematic && context.state.realm == 1);
@@ -42,6 +42,9 @@ namespace prototype
         case ScreenElement::Journal:
             SetContentVisible(!cinematic && !view.questsOpen
                               && (view.journalOpen || view.helpOpen));
+            break;
+        case ScreenElement::Shop:
+            SetContentVisible(view.shopNpc != 0 && context.state.realm == 1);
             break;
         }
     }
@@ -81,6 +84,9 @@ namespace prototype
             break;
         case ScreenElement::Journal:
             drawing.JournalPanel();
+            break;
+        case ScreenElement::Shop:
+            drawing.Shop();
             break;
         }
     }

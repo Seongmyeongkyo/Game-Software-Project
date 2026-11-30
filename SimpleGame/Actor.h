@@ -35,6 +35,7 @@ namespace prototype
         None,
         Quest,
         Echo,
+        Resident,
         Discovery,
         Portal
     };

@@ -51,6 +51,17 @@ namespace prototype
         echo::QuestAnchor m_Anchor;
     };
 
+    class ResidentActor : public Actor
+    {
+    public:
+        explicit ResidentActor(const echo::Npc& npc);
+        void Synchronize(const echo::Npc& npc);
+        void Draw(RenderContext& context) const override;
+
+    private:
+        echo::Npc m_Npc;
+    };
+
     class DiscoveryActor : public Actor
     {
     public:

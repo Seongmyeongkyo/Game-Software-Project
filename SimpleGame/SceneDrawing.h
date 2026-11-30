@@ -79,6 +79,7 @@ namespace prototype
         void QuestJournal();
         void Hud();
         void JournalPanel();
+        void Shop();
 
     private:
         Renderer* draw;

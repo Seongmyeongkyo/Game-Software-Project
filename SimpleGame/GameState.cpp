@@ -305,13 +305,13 @@ namespace echo
         }
     }
 
-    void GameState::Update(double dt, float moveX, float moveY, bool sprint)
+    void GameState::Update(double elapsed, float moveX, float moveY, bool sprint)
     {
-        if (!std::isfinite(dt) || !std::isfinite(moveX) || !std::isfinite(moveY))
+        if (!std::isfinite(elapsed) || !std::isfinite(moveX) || !std::isfinite(moveY))
         {
             return;
         }
-        dt = std::max(0.0, std::min(0.1, dt));
+        const double dt = std::clamp(elapsed, 0.0, .05);
         const double length =
             std::sqrt(static_cast<double>(moveX) * moveX + static_cast<double>(moveY) * moveY);
         if (length > 0.00001)
@@ -329,6 +329,7 @@ namespace echo
                 NormalizeProfile();
             }
         }
+        residents.Update(elapsed, realm == 1, x, y);
         const bool questsChanged = UpdateQuests(dt);
         saveTimer += dt;
         if (questsChanged || saveTimer >= 10.0)
@@ -345,7 +346,7 @@ namespace echo
             return;
         }
 
-        const CombatOutcome outcome = combat.Update(dt, x, y, guarding);
+        const CombatOutcome outcome = combat.Update(dt, x, y, guarding, &residents);
 
         if (outcome.shotsFired > 0)
         {
@@ -373,6 +374,31 @@ namespace echo
         }
     }
 
+    bool GameState::ChallengeNpc(uint64_t id)
+    {
+        return realm == 1 && residents.Challenge(id, x, y, message);
+    }
+
+    bool GameState::TradeNpc(uint64_t id, unsigned option)
+    {
+        if (realm != 1 || !residents.Trade(id, option, x, y, combat.growth, message))
+        {
+            return false;
+        }
+        Save();
+        return true;
+    }
+
+    bool GameState::UseRecoveryKit()
+    {
+        if (realm != 1 || !residents.UseKit(combat.health, combat.Stats().maxHealth, message))
+        {
+            return false;
+        }
+        Save();
+        return true;
+    }
+
     bool GameState::UpgradeResonance(int index)
     {
         if (realm != 1)
@@ -396,6 +422,8 @@ namespace echo
     {
         realm = realm == 0 ? 1 : 0;
         combat.OnRealmChanged();
+        residents.EndConflict();
+        residents.Update(0, realm == 1, x, y);
         message = realm == 1 ? L"루미아 접속 완료 · 현실에서 이어진 선택이 이곳에도 남습니다."
                              : L"현실 도시로 돌아왔습니다 · 루미아의 존재와 발견은 보존됩니다.";
         UpdateQuests(0.0);
@@ -429,6 +457,8 @@ namespace echo
             y = -1.0;
         }
         combat.ResetAfterDeath();
+        residents.EndConflict();
+        residents.Update(0, realm == 1, x, y);
         message = L"하나의 죽음, 하나의 생명 · 유실체 #" + std::to_wstring(life.id)
                   + L"가 당신의 성향을 이어받아 루미아에 태어났습니다.";
         UpdateQuests(0.0);
@@ -620,7 +650,7 @@ namespace echo
             || static_cast<size_t>(deaths) != echoes.size() || echoes.size() > MaxEchoes
             || discoveries.size() > MaxDiscoveries
             || !ValidProfile(protection, aggression, curiosity) || !ValidCombat(combat)
-            || !ValidQuests(quests))
+            || !ValidQuests(quests) || !residents.Valid())
         {
             message = L"현재 상태 검증에 실패해 이전 저장 파일을 유지했습니다.";
             return false;
@@ -628,7 +658,7 @@ namespace echo
 
         std::ostringstream output;
         output.imbue(std::locale::classic());
-        output << std::setprecision(17) << "ECHO_PROTO_SAVE 3\n"
+        output << std::setprecision(17) << "ECHO_PROTO_SAVE 4\n"
                << "STATE " << realm << ' ' << x << ' ' << y << ' ' << travelled << ' ' << deaths
                << ' ' << protection << ' ' << aggression << ' ' << curiosity << ' '
                << (broadcasting ? 1 : 0) << ' ' << nextEchoId << '\n'
@@ -662,6 +692,7 @@ namespace echo
         }
         WriteCombat(output, combat);
         quests.Write(output);
+        residents.Write(output);
         output << "END\n";
         const std::string data = output.str();
         if (data.size() > static_cast<size_t>(MaxSaveBytes))
@@ -785,8 +816,9 @@ namespace echo
         std::vector<Discovery> savedDiscoveries;
         CombatWorld savedCombat;
         QuestState savedQuests;
+        NpcWorld savedResidents;
         bool valid = static_cast<bool>(input >> token >> version) && token == "ECHO_PROTO_SAVE"
-                     && (version == 1 || version == 2 || version == 3);
+                     && (version >= 1 && version <= 4);
         valid = valid && static_cast<bool>(input >> token) && token == "STATE"
                 && static_cast<bool>(input >> savedRealm >> savedX >> savedY >> savedTravelled
                                      >> savedDeaths >> savedProtection >> savedAggression
@@ -842,9 +874,14 @@ namespace echo
             valid = ReadCombat(input, savedCombat);
         }
 
-        if (valid && version == 3)
+        if (valid && version >= 3)
         {
             valid = savedQuests.Read(input);
+        }
+
+        if (valid && version >= 4)
+        {
+            valid = savedResidents.Read(input);
         }
 
         valid = valid && static_cast<bool>(input >> token) && token == "END";
@@ -873,6 +910,8 @@ namespace echo
         discoveries.swap(savedDiscoveries);
         combat = std::move(savedCombat);
         quests = std::move(savedQuests);
+        residents = std::move(savedResidents);
+        residents.Update(0, realm == 1, x, y);
         combat.OnRealmChanged();
         combat.dirty = false;
         saveTimer = 0.0;

@@ -64,8 +64,11 @@ namespace prototype
 
         draw->Polygon(boundary, C(0x51A9F5, .018f));
 
-        const Color edge = game->combat.targetId != 0 ? C(0x8CCBFF, .98f).Emissive(.25f)
-                                                      : C(0x6FB5EE, .9f).Emissive(.15f);
+        const auto* target = game->residents.Enemy();
+        const bool hasTarget =
+            game->combat.targetId != 0 || (target && Distance(x, y, target->x, target->y) <= range);
+        const Color edge =
+            hasTarget ? C(0x8CCBFF, .98f).Emissive(.25f) : C(0x6FB5EE, .9f).Emissive(.15f);
 
         for (size_t index = 0; index < boundary.size(); ++index)
         {

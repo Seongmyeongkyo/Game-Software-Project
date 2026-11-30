@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include "Combat.h"
+#include "NpcWorld.h"
 #include "Quests.h"
 
 namespace echo
@@ -42,11 +43,15 @@ namespace echo
         std::vector<Discovery> discoveries;
         std::wstring message;
         CombatWorld combat;
+        NpcWorld residents;
         QuestState quests;
 
-        void Update(double dt, float moveX, float moveY, bool sprint);
+        void Update(double elapsed, float moveX, float moveY, bool sprint);
         void UpdateCombat(double dt, bool guarding);
         bool UpgradeResonance(int index);
+        bool ChallengeNpc(uint64_t id);
+        bool TradeNpc(uint64_t id, unsigned option);
+        bool UseRecoveryKit();
         void SwitchRealm();
         void Die();
         void Act(bool protect);

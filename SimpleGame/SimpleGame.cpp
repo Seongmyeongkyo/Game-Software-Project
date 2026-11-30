@@ -168,6 +168,10 @@ namespace
 
     const char* ProfileView()
     {
+        if (view.shopNpc)
+        {
+            return "shop";
+        }
         if (view.dialogueOpen)
         {
             return view.dialogue.CinematicActive() ? "cinematic" : "dialogue";
@@ -233,7 +237,8 @@ namespace
 
     bool PanelOpen()
     {
-        return view.dialogueOpen || view.journalOpen || view.helpOpen || view.questsOpen;
+        return view.dialogueOpen || view.journalOpen || view.helpOpen || view.questsOpen
+               || view.shopNpc != 0;
     }
 
     void CancelQuestScene()
@@ -251,6 +256,7 @@ namespace
                       narrative::Speaker speaker = narrative::Speaker::Narrator,
                       narrative::StoryMoment moment = narrative::StoryMoment::None)
     {
+        view.shopNpc = 0;
         CancelQuestScene();
         if (moment == narrative::StoryMoment::FirstEcho)
         {
@@ -278,6 +284,7 @@ namespace
 
     void OpenCinematic(narrative::StoryMoment moment)
     {
+        view.shopNpc = 0;
         CancelQuestScene();
         if (moment == narrative::StoryMoment::FirstEcho)
         {
@@ -528,6 +535,46 @@ namespace
         }
     }
 
+    void InteractWithResident(const echo::Npc& npc)
+    {
+        const std::wstring name =
+            std::wstring(npc.name) + L" · " + echo::NpcWorld::JobName(npc.job);
+        if (npc.job == echo::NpcJob::Merchant)
+        {
+            if (state->residents.CanTrade(npc.id, state->x, state->y))
+            {
+                view.shopNpc = npc.id;
+                view.journalOpen = view.helpOpen = false;
+                state->message.clear();
+                return;
+            }
+            state->message = L"상인에게 가까이 가서 거래하세요.";
+            return;
+        }
+        OpenDialogue(std::wstring(echo::NpcWorld::Goal(npc.job)) + L"\n현재 작업 · "
+                         + echo::NpcWorld::Activity(npc) + L"\n완료 · "
+                         + echo::NpcWorld::CompletedWork(npc.job) + L" "
+                         + std::to_wstring(npc.completedRoutes) + L"회",
+                     narrative::Speaker::Narrator);
+        view.dialogue.speakerLabel = name;
+        view.dialogue.counterpartLabel = name;
+        view.dialogue.customCounterpart = true;
+    }
+
+    void ChallengeNearbyResident()
+    {
+        for (const auto& hit : levels->Interactions(*state, view))
+        {
+            if (hit.interaction.kind == prototype::InteractionKind::Resident)
+            {
+                state->ChallengeNpc(hit.interaction.entityId);
+                return;
+            }
+        }
+        state->message = state->residents.Enemy() ? L"현재 NPC와 교전 중입니다."
+                                                  : L"근처에 교전할 직업 NPC가 없습니다.";
+    }
+
     void Interact()
     {
         if (view.dialogueOpen)
@@ -540,6 +587,7 @@ namespace
         const prototype::InteractionHit* echoHit = nullptr;
         const prototype::InteractionHit* discoveryHit = nullptr;
         const prototype::InteractionHit* portalHit = nullptr;
+        const prototype::InteractionHit* residentHit = nullptr;
         for (const auto& hit : hits)
         {
             switch (hit.interaction.kind)
@@ -568,6 +616,12 @@ namespace
                     portalHit = &hit;
                 }
                 break;
+            case prototype::InteractionKind::Resident:
+                if (!residentHit)
+                {
+                    residentHit = &hit;
+                }
+                break;
             default:
                 break;
             }
@@ -592,6 +646,23 @@ namespace
         }
         const auto trackedTarget = state->quests.Tracked().target;
         const bool trackedAnchor = questHit && questTarget == trackedTarget;
+        if (state->residents.Enemy())
+        {
+            state->message = L"NPC와 교전 중입니다 · 교전을 끝낸 뒤 대화하거나 거래하세요.";
+            return;
+        }
+        if (residentHit && !trackedAnchor && trackedTarget != echo::QuestTarget::Echo
+            && (!questHit || residentHit->distance < questHit->distance)
+            && (!echoHit || residentHit->distance < echoHit->distance)
+            && (!discoveryHit || residentHit->distance < discoveryHit->distance)
+            && (!portalHit || residentHit->distance < portalHit->distance))
+        {
+            if (const auto* npc = state->residents.Find(residentHit->interaction.entityId))
+            {
+                InteractWithResident(*npc);
+                return;
+            }
+        }
         if (nearestEcho
             && (!questHit || trackedTarget == echo::QuestTarget::Echo
                 || (!trackedAnchor && echoHit->distance <= questHit->distance)))
@@ -658,6 +729,14 @@ namespace
             SwitchRealmSafely();
             return;
         }
+        if (residentHit)
+        {
+            if (const auto* npc = state->residents.Find(residentHit->interaction.entityId))
+            {
+                InteractWithResident(*npc);
+                return;
+            }
+        }
         OpenDialogue(
             L"가까운 인물이나 빛나는 흔적을 찾아보자.\n[TAB] 세계 전환 · [J] 발견과 생명의 기록");
     }
@@ -677,6 +756,19 @@ namespace
             return;
         }
         keys[key] = true;
+        if (view.shopNpc)
+        {
+            if (key >= '1' && key <= '3')
+            {
+                state->TradeNpc(view.shopNpc, static_cast<unsigned>(key - '1'));
+            }
+            else if (key == 27 || key == 'e')
+            {
+                view.shopNpc = 0;
+            }
+            glutPostRedisplay();
+            return;
+        }
         if (view.dialogueOpen && view.dialogue.CinematicActive())
         {
             if (key == 'e' || key == ' ' || key == '\r' || key == 27)
@@ -742,6 +834,18 @@ namespace
             if (!PanelOpen())
             {
                 state->Act(true);
+            }
+            break;
+        case 'x':
+            if (!PanelOpen() && state->realm == 1)
+            {
+                ChallengeNearbyResident();
+            }
+            break;
+        case 'h':
+            if (!PanelOpen() && state->realm == 1)
+            {
+                state->UseRecoveryKit();
             }
             break;
         case '4':
@@ -880,6 +984,7 @@ namespace
         }
         if (key == GLUT_KEY_F1)
         {
+            view.shopNpc = 0;
             CancelQuestScene();
             view.helpOpen = !view.helpOpen;
             view.dialogueOpen = view.journalOpen = false;
@@ -950,7 +1055,8 @@ namespace
             return;
         }
         const int now = glutGet(GLUT_ELAPSED_TIME);
-        double dt = std::min(0.05, std::max(0.0, (now - previousTime) / 1000.0));
+        const double elapsed = std::max(0.0, (double(now) - previousTime) / 1000.0);
+        const double dt = std::min(.05, elapsed);
         previousTime = now;
         if (captureMode)
         {
@@ -1004,7 +1110,12 @@ namespace
                     }
                 }
             }
-            state->Update(dt, moveX, moveY, shiftPressed);
+            state->Update(elapsed, moveX, moveY, shiftPressed);
+            if (view.shopNpc && !state->residents.CanTrade(view.shopNpc, state->x, state->y))
+            {
+                view.shopNpc = 0;
+                state->message = L"상인이 거래 범위를 벗어났습니다.";
+            }
             view.guarding = !PanelOpen() && state->realm == 1 && keys['q'];
             if (!PanelOpen() && state->realm == 1)
             {
@@ -1136,6 +1247,7 @@ int main(int argc, char** argv)
         if (captureRealm == 1)
         {
             state->combat.EnsureNearbyZones(0.0, 0.0);
+            state->residents.Update(0, true, 0, 0);
         }
         state->message =
             captureRealm == 0

@@ -40,6 +40,7 @@ namespace prototype
         ui.Spawn<ScreenActor>("quests", ScreenElement::QuestJournal, 50);
         ui.Spawn<ScreenActor>("dialogue", ScreenElement::Dialogue, 60);
         ui.Spawn<ScreenActor>("journal", ScreenElement::Journal, 70);
+        ui.Spawn<ScreenActor>("trade", ScreenElement::Shop, 80);
         m_Graph.Root().SetEnabled(false);
     }
 

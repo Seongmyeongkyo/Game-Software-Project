@@ -153,6 +153,107 @@ namespace prototype
         }
     }
 
+    ResidentActor::ResidentActor(const echo::Npc& npc)
+        : Actor("resident-" + std::to_string(npc.id))
+    {
+        Synchronize(npc);
+    }
+
+    void ResidentActor::Synchronize(const echo::Npc& npc)
+    {
+        m_Npc = npc;
+        SetPosition(npc.x, npc.y);
+        ActorInteraction interaction;
+        interaction.kind =
+            npc.defeated || npc.hostile ? InteractionKind::None : InteractionKind::Resident;
+        interaction.entityId = npc.id;
+        interaction.radius = echo::NpcWorld::InteractionRange;
+        SetInteraction(interaction);
+    }
+
+    void ResidentActor::Draw(RenderContext& context) const
+    {
+        SceneDrawing drawing(context);
+        const auto position = WorldPosition();
+        const Vec2 foot = drawing.Iso(position.x, position.y);
+        const unsigned colors[] = {0xE1AB70, 0x83D3AB, 0x91BDE8, 0xCC9DE4, 0xE7A0B3};
+        const Color coat = C(colors[static_cast<unsigned>(m_Npc.job)]);
+        const double distance = Distance(position.x, position.y, context.state.x, context.state.y);
+        if (m_Npc.defeated)
+        {
+            drawing.Ring(foot.x, foot.y, 18, 8, 1.5f, Color(coat.r, coat.g, coat.b, .5f));
+            context.renderer.Circle(foot.x, foot.y - 12, 4, coat.Emissive(.45f));
+            if (distance < 6)
+            {
+                drawing.Label(foot.x - 38, foot.y - 41, L"기록 복구 중", 12, coat);
+            }
+            return;
+        }
+
+        drawing.Character(position.x, position.y, coat, false);
+        auto& renderer = context.renderer;
+        if (m_Npc.job == echo::NpcJob::Merchant)
+        {
+            renderer.RoundedRect(foot.x + 12, foot.y - 19, 15, 12, 2, C(0x66514D));
+            renderer.Rect(foot.x + 18, foot.y - 16, 3, 5, coat);
+        }
+        else if (m_Npc.job == echo::NpcJob::Guard)
+        {
+            drawing.Poly({{foot.x + 11, foot.y - 29},
+                          {foot.x + 26, foot.y - 29},
+                          {foot.x + 25, foot.y - 14},
+                          {foot.x + 19, foot.y - 8},
+                          {foot.x + 13, foot.y - 14}},
+                         coat);
+        }
+        else if (m_Npc.job == echo::NpcJob::Surveyor)
+        {
+            renderer.Line({foot.x + 16, foot.y - 4}, {foot.x + 22, foot.y - 38}, 3, coat);
+            renderer.Circle(foot.x + 22, foot.y - 39, 4, coat.Emissive(.6f));
+        }
+        else if (m_Npc.job == echo::NpcJob::Salvager)
+        {
+            renderer.RoundedRect(foot.x - 20, foot.y - 34, 10, 17, 3, C(0x356458));
+            renderer.Circle(foot.x - 19, foot.y - 19, 3, coat.Emissive(.45f));
+        }
+        else
+        {
+            renderer.RoundedRect(foot.x + 11, foot.y - 29, 13, 16, 2, C(0x573E57));
+            renderer.Rect(foot.x + 13, foot.y - 26, 9, 6, coat.Emissive(.45f));
+        }
+        if (m_Npc.hostile)
+        {
+            const Color red = C(0xF3949B).Emissive(.35f);
+            drawing.Ring(foot.x, foot.y, 22, 9, 2, red);
+            renderer.Rect(foot.x - 26, foot.y - 65, 52, 4, C(0x442630));
+            renderer.Rect(foot.x - 26, foot.y - 65, 52 * m_Npc.health / m_Npc.maxHealth, 4, red);
+        }
+        const std::wstring name =
+            std::wstring(m_Npc.name) + L" · " + echo::NpcWorld::JobName(m_Npc.job);
+        drawing.Label(foot.x - float(name.size()) * 6, foot.y - 88, name, 13, coat, 600);
+        if (distance < 7)
+        {
+            drawing.Label(foot.x - 54, foot.y + 13, echo::NpcWorld::Activity(m_Npc), 12, coat);
+            if (!m_Npc.moving && !m_Npc.hostile)
+            {
+                renderer.Rect(foot.x - 18, foot.y + 29, 36, 2, C(0x263847));
+                renderer.Rect(foot.x - 18, foot.y + 29, 36 * m_Npc.workProgress, 2, coat);
+            }
+        }
+        if (!m_Npc.hostile && distance < echo::NpcWorld::InteractionRange)
+        {
+            const bool safe =
+                std::hypot(position.x, position.y) < echo::ResonanceHubRadius
+                || std::hypot(context.state.x, context.state.y) < echo::ResonanceHubRadius;
+            std::wstring hint = m_Npc.job == echo::NpcJob::Merchant ? L"[E] 거래" : L"[E] 대화";
+            if (!safe && !context.state.residents.Enemy())
+            {
+                hint += L"   [X] 교전";
+            }
+            drawing.Label(foot.x - 54, foot.y + 34, hint, 12, C(0xE4DED0));
+        }
+    }
+
     DiscoveryActor::DiscoveryActor(int cellX, int cellY)
         : Actor("record-" + std::to_string(cellX) + "_" + std::to_string(cellY)),
           m_CellX(cellX),

@@ -14,6 +14,7 @@ namespace prototype
             .Spawn<EnvironmentActor>("boss-arena", EnvironmentKind::Arena)
             .SetPosition(6, 4);
         Actor* player = Group("characters").FindChild("player");
+        Group("characters").Spawn<Actor>("residents");
         player->Spawn<AttackRangeActor>();
         player->Spawn<GuardActor>();
         for (int index = 0; index < 65; ++index)
@@ -40,6 +41,15 @@ namespace prototype
 
     void LumiaLevel::SynchronizeEntities(const echo::GameState& state)
     {
+        ActorCollection residents(*Group("characters").FindChild("residents"));
+        for (const auto& npc : state.residents.Nearby())
+        {
+            if (layout::Distance(state.x, state.y, npc.x, npc.y) < 18)
+            {
+                residents.Touch<ResidentActor>("resident-" + std::to_string(npc.id), npc)
+                    .Synchronize(npc);
+            }
+        }
         ActorCollection monsters(Group("monsters"));
         for (const auto& monster : state.combat.monsters)
         {

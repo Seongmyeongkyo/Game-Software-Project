@@ -6,6 +6,9 @@
 
 namespace echo
 {
+    class NpcWorld;
+    constexpr double ResonanceHubRadius = 2.8;
+
     struct Growth
     {
         int level = 1;
@@ -64,6 +67,7 @@ namespace echo
         double previousX = 0.0;
         double previousY = 0.0;
         uint64_t targetId = 0;
+        bool npcTarget = false;
         float damage = 0.0f;
         float life = 0.0f;
         float age = 0.0f;
@@ -109,7 +113,11 @@ namespace echo
         CombatStats Stats() const;
         int RequiredXP() const;
         static int ZoneLevel(int zx, int zy);
-        CombatOutcome Update(double dt, double playerX, double playerY, bool guarding);
+        CombatOutcome Update(double dt,
+                             double playerX,
+                             double playerY,
+                             bool guarding,
+                             NpcWorld* residents = nullptr);
         bool Upgrade(int index);
         void ResetAfterDeath();
         void OnRealmChanged();

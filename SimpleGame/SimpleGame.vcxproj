@@ -170,6 +170,7 @@
     <ClInclude Include="MeshCache.h" />
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="PostProcess.h" />
+    <ClInclude Include="NpcWorld.h" />
     <ClInclude Include="GameState.h" />
     <ClInclude Include="Quests.h" />
     <ClInclude Include="Combat.h" />
@@ -195,6 +196,7 @@
     <ClCompile Include="MeshCache.cpp" />
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="PostProcess.cpp" />
+    <ClCompile Include="NpcWorld.cpp" />
     <ClCompile Include="GameState.cpp" />
     <ClCompile Include="Quests.cpp" />
     <ClCompile Include="Combat.cpp" />

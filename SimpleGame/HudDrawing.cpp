@@ -64,6 +64,13 @@ namespace prototype
             {
                 marker(p.x, p.y, C(0x9AEAD8));
             }
+            else if (interaction.kind == InteractionKind::Resident)
+            {
+                const auto* npc = game->residents.Find(interaction.entityId);
+                marker(p.x,
+                       p.y,
+                       C(npc && npc->job == echo::NpcJob::Merchant ? 0xF0BD79 : 0x9DCDAB));
+            }
             else if (interaction.kind == InteractionKind::Discovery
                      && game->HasDiscovery(game->realm, interaction.cellX, interaction.cellY))
             {
@@ -357,12 +364,21 @@ namespace prototype
               11,
               C(0xA8B9C9));
         Label(1182, 383, L"일상도 모험도, 함께라서.", 10, C(0x667E90));
+        if (lumia)
+        {
+            Panel(1164, 425, 244, 40);
+            Label(1182,
+                  436,
+                  L"[H] 복원 키트 " + std::to_wstring(game->residents.Kits()),
+                  13,
+                  C(0xBFDCCE));
+        }
         Panel(313, 829, 815, 48);
         KeyCap(328, 840, L"W", L"ASD 이동");
         KeyCap(466, 840, L"E", L"대화·조사");
         KeyCap(608, 840, L"B", L"방송");
         KeyCap(722, 840, L"Q", L"보호");
-        KeyCap(837, 840, L"R", L"사망 체험");
+        KeyCap(837, 840, lumia ? L"X" : L"R", lumia ? L"NPC 교전" : L"사망 체험");
         KeyCap(1000, 840, L"J", L"기록");
         Label(34, 849, L"한 번의 죽음, 하나의 생명.", 12, C(0x839DAC));
         std::wostringstream coords;
@@ -370,11 +386,61 @@ namespace prototype
         Label(1178, 839, coords.str(), 16, C(0xA8B9C5));
         Label(1178, 864, L"[F5] 저장   [ESC] 닫기", 11, C(0x718B9C));
         if (!game->message.empty() && !view->dialogueOpen && !view->journalOpen && !view->helpOpen
-            && !view->questsOpen)
+            && !view->questsOpen && !view->shopNpc)
         {
             Panel(350, 741, 775, 51, .94f);
             Label(370, 755, game->message, 13, C(0xCCDFDD));
         }
+    }
+
+    void SceneDrawing::Shop()
+    {
+        const auto* npc = game->residents.Find(view->shopNpc);
+        if (!npc)
+        {
+            return;
+        }
+        const auto stock = game->residents.Stock(npc->id);
+        const auto& growth = game->combat.growth;
+        const int kits = game->residents.Kits();
+        const auto& options = echo::NpcWorld::TradeOptions();
+        const std::wstring quantities[] = {L"재고 " + std::to_wstring(stock.kits),
+                                           L"재고 " + std::to_wstring(stock.cores),
+                                           L"매입 가능 " + std::to_wstring(3 - stock.cores)};
+        draw->Rect(0, 0, 1440, 900, C(0x020813, .66f));
+        Panel(340, 159, 760, 567, .99f);
+        Label(380, 193, std::wstring(npc->name) + L"의 기억 노점", 28, C(0xF2DCB9), 700);
+        QuestText(382, 242, echo::NpcWorld::Goal(npc->job), 14, C(0xAFC1C5), 45, 2);
+        Label(382,
+              292,
+              L"기억 파편 " + std::to_wstring(growth.fragments) + L"  ·  공명핵 "
+                  + std::to_wstring(growth.cores) + L"  ·  복원 키트 " + std::to_wstring(kits),
+              15,
+              C(0xD3E8DE));
+        for (size_t index = 0; index < options.size(); ++index)
+        {
+            const float top = 331 + float(index) * 78;
+            const bool available =
+                game->residents.OfferAvailable(npc->id, static_cast<unsigned>(index), growth);
+            const Color color = C(available ? 0xE5CFAC : 0x839DAB);
+            draw->RoundedRect(380, top, 680, 66, 7, C(available ? 0x203947 : 0x142734));
+            Label(402,
+                  top + 9,
+                  L"[" + std::to_wstring(index + 1) + L"] " + options[index].name,
+                  17,
+                  color,
+                  600);
+            Label(402, top + 35, options[index].detail, 13, C(0x9EB3BE));
+            Label(853,
+                  top + 10,
+                  std::wstring(index == 2 ? L"받는 파편 " : L"필요 파편 ")
+                      + std::to_wstring(options[index].fragments),
+                  14,
+                  color);
+            Label(853, top + 36, quantities[index], 12, C(0xA1BEBD));
+        }
+        QuestText(382, 586, game->message, 14, C(0xECD2A2), 43, 2);
+        Label(382, 659, L"[1–3] 거래   [E / ESC] 닫기   닫은 뒤 [H] 복원 키트", 14, C(0xB6C9C9));
     }
 
     void SceneDrawing::JournalPanel()
@@ -437,9 +503,10 @@ namespace prototype
         {
             Label(420,
                   588,
-                  L"F2 후처리 전체   F3 블룸   F4 비넷   F6 가장자리 블러",
+                  L"루미아   X 근처 NPC 교전   E 상점·대화   H 복원 키트",
                   14,
                   C(0xA4C4CB));
+            Label(420, 614, L"F2 후처리   F3 블룸   F4 비넷   F6 가장자리 블러", 12, C(0xA4C4CB));
         }
         Label(420, 640, L"[ESC] 여정으로 돌아가기", 14, C(0x7FA99F));
     }

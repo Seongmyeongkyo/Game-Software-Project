@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Combat.h"
+#include "NpcWorld.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -11,7 +12,6 @@ namespace
     constexpr size_t MaximumMonsters = 100000;
     constexpr size_t MaximumDrops = 250000;
     constexpr double ZoneSize = 12.0;
-    constexpr double HubRadius = 2.8;
 
     int AddBounded(int value, int amount)
     {
@@ -365,7 +365,11 @@ namespace echo
         dirty = true;
     }
 
-    CombatOutcome CombatWorld::Update(double dt, double playerX, double playerY, bool guarding)
+    CombatOutcome CombatWorld::Update(double dt,
+                                      double playerX,
+                                      double playerY,
+                                      bool guarding,
+                                      NpcWorld* residents)
     {
         CombatOutcome outcome;
         announcement.clear();
@@ -396,28 +400,35 @@ namespace echo
 
         Monster* target = nullptr;
         double nearest = stats.range;
-        for (Monster& monster : monsters)
+        const Npc* enemy = residents ? residents->Enemy() : nullptr;
+        if (!enemy)
         {
-            if (monster.health <= 0.0f)
+            for (Monster& monster : monsters)
             {
-                continue;
-            }
-            const double distance = Distance(playerX, playerY, monster.x, monster.y);
-            if (distance <= nearest)
-            {
-                target = &monster;
-                nearest = distance;
+                if (monster.health <= 0.0f)
+                {
+                    continue;
+                }
+                const double distance = Distance(playerX, playerY, monster.x, monster.y);
+                if (distance <= nearest)
+                {
+                    target = &monster;
+                    nearest = distance;
+                }
             }
         }
         targetId = target ? target->id : 0;
+        const bool npcInRange =
+            enemy && Distance(playerX, playerY, enemy->x, enemy->y) <= stats.range;
 
-        if (target && shotCooldown <= 0.0f)
+        if ((target || npcInRange) && shotCooldown <= 0.0f)
         {
             Projectile projectile;
             projectile.id = nextProjectileId++;
             projectile.x = projectile.previousX = playerX;
             projectile.y = projectile.previousY = playerY;
-            projectile.targetId = target->id;
+            projectile.targetId = npcInRange ? enemy->id : target->id;
+            projectile.npcTarget = npcInRange;
             projectile.damage = stats.damage;
             projectile.life = 2.0f;
             projectile.trail.push_back({playerX, playerY});
@@ -428,16 +439,32 @@ namespace echo
 
         for (auto projectile = projectiles.begin(); projectile != projectiles.end();)
         {
-            auto destination = std::find_if(monsters.begin(),
-                                            monsters.end(),
-                                            [&](const Monster& monster)
-                                            {
-                                                return monster.id == projectile->targetId;
-                                            });
+            Monster* destination = nullptr;
+            const Npc* resident = nullptr;
+            if (projectile->npcTarget)
+            {
+                const Npc* active = residents ? residents->Enemy() : nullptr;
+                if (active && active->id == projectile->targetId)
+                {
+                    resident = active;
+                }
+            }
+            else
+            {
+                const auto found = std::find_if(monsters.begin(),
+                                                monsters.end(),
+                                                [&](const Monster& monster)
+                                                {
+                                                    return monster.id == projectile->targetId;
+                                                });
+                if (found != monsters.end() && found->health > 0)
+                {
+                    destination = &*found;
+                }
+            }
             projectile->life -= float(dt);
             projectile->age += float(dt);
-            if (projectile->life <= 0.0f || destination == monsters.end()
-                || destination->health <= 0.0f)
+            if (projectile->life <= 0.0f || (!destination && !resident))
             {
                 projectile = projectiles.erase(projectile);
                 continue;
@@ -445,11 +472,21 @@ namespace echo
 
             projectile->previousX = projectile->x;
             projectile->previousY = projectile->y;
-            const double distance =
-                Distance(projectile->x, projectile->y, destination->x, destination->y);
+            const double aimX = resident ? resident->x : destination->x;
+            const double aimY = resident ? resident->y : destination->y;
+            const double distance = Distance(projectile->x, projectile->y, aimX, aimY);
             const double travel = dt * 12.0;
             if (distance <= travel + 0.2)
             {
+                if (resident)
+                {
+                    if (residents->DamageEnemy(resident->id, projectile->damage, announcement))
+                    {
+                        outcome.changed = true;
+                    }
+                    projectile = projectiles.erase(projectile);
+                    continue;
+                }
                 const bool lethal = destination->health <= projectile->damage;
                 const size_t dropCount = destination->boss ? 3 : (destination->id % 3 == 0 ? 2 : 1);
                 if (lethal
@@ -474,8 +511,8 @@ namespace echo
             }
             else
             {
-                projectile->x += (destination->x - projectile->x) / distance * travel;
-                projectile->y += (destination->y - projectile->y) / distance * travel;
+                projectile->x += (aimX - projectile->x) / distance * travel;
+                projectile->y += (aimY - projectile->y) / distance * travel;
                 RecordProjectileTrail(*projectile);
                 ++projectile;
             }
@@ -483,7 +520,7 @@ namespace echo
 
         auto hurtPlayer = [&](float damage)
         {
-            if (invulnerability > 0.0f || Distance(playerX, playerY, 0.0, 0.0) < HubRadius)
+            if (invulnerability > 0.0f || Distance(playerX, playerY, 0.0, 0.0) < ResonanceHubRadius)
             {
                 return;
             }
@@ -570,12 +607,21 @@ namespace echo
                 const double step = std::min(remaining, dt * speed);
                 const double nextX = monster.x + (destinationX - monster.x) / remaining * step;
                 const double nextY = monster.y + (destinationY - monster.y) / remaining * step;
-                if (Distance(nextX, nextY, 0.0, 0.0) >= HubRadius)
+                if (Distance(nextX, nextY, 0.0, 0.0) >= ResonanceHubRadius)
                 {
                     monster.x = nextX;
                     monster.y = nextY;
                     dirty = true;
                 }
+            }
+        }
+
+        if (residents && health > 0.0f)
+        {
+            const float damage = residents->Counterattack(dt, playerX, playerY);
+            if (damage > 0.0f)
+            {
+                hurtPlayer(damage);
             }
         }
 

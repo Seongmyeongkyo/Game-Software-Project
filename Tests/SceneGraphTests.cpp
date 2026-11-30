@@ -391,6 +391,163 @@ namespace
                           }),
               "Generated projectile IDs valid");
     }
+
+    void ResidentBehavior()
+    {
+        echo::GameState state(false);
+        View view;
+        LevelManager levels;
+        state.realm = 1;
+        state.Update(0, 0, 0, false);
+        auto& residents = state.residents;
+        for (unsigned job = 0; job < 5; ++job)
+        {
+            const auto* npc = residents.Find(job + 1);
+            Check(npc && static_cast<unsigned>(npc->job) == job, "Starter job roster");
+        }
+        const auto beginning = *residents.Find(2);
+        residents.Update(14, true, 0, 0);
+        const auto moved = *residents.Find(2);
+        Check(moved.station != beginning.station
+                  && (moved.x != beginning.x || moved.y != beginning.y),
+              "Salvager physically moves to the next duty");
+        const auto time = residents.WorldTime();
+        state.realm = 0;
+        state.Update(60, 0, 0, false);
+        Check(residents.Nearby().empty() && residents.WorldTime() == time + 60,
+              "World time advances in reality without active NPC actors");
+        state.realm = 1;
+        state.Update(0, 0, 0, false);
+        Check(residents.Find(2)->completedRoutes > beginning.completedRoutes,
+              "Offscreen duties catch up on return");
+
+        residents.Update(0, true, 360, 36);
+        Check(!residents.Find(1) && residents.Nearby().size() == 18,
+              "Remote survey has a bounded roster");
+        const auto regional = residents.Nearby().front();
+        residents.Update(0, true, 720, 72);
+        residents.Update(0, true, 360, 36);
+        Check(residents.Find(regional.id) && residents.Find(regional.id)->x == regional.x,
+              "Regional actor identity and schedule remain stable");
+
+        residents.Update(0, true, 0, 0);
+        auto merchant = *residents.Find(1);
+        state.x = merchant.x;
+        state.y = merchant.y;
+        levels.Update(0, state, view);
+        const auto hits = levels.Interactions(state, view);
+        Check(std::any_of(hits.begin(),
+                          hits.end(),
+                          [](const InteractionHit& hit)
+                          {
+                              return hit.interaction.kind == InteractionKind::Resident
+                                     && hit.interaction.entityId == 1 && hit.distance < .01;
+                          }),
+              "Graph interaction tracks moving merchant position");
+        view.shopNpc = 1;
+        levels.Update(0, state, view);
+        Check(levels.Get(1).Graph().Find("ui/trade")->IsVisible(), "Shop overlay actor activates");
+        view.shopNpc = 0;
+
+        std::wstring message;
+        echo::Growth growth;
+        Check(!residents.Trade(1, 0, merchant.x, merchant.y, growth, message)
+                  && residents.Kits() == 0,
+              "Insufficient funds cannot change stock or inventory");
+        growth.fragments = 100;
+        Check(!residents.Trade(1, 0, 0, 0, growth, message) && growth.fragments == 100,
+              "Distant purchases are rejected");
+        for (int i = 0; i < 3; ++i)
+        {
+            Check(residents.Trade(1, 0, merchant.x, merchant.y, growth, message),
+                  "Purchase consumes one unit of finite stock");
+        }
+        Check(residents.Kits() == 3 && growth.fragments == 76
+                  && !residents.Trade(1, 0, merchant.x, merchant.y, growth, message),
+              "Sold-out kits cannot be purchased");
+        Check(residents.Trade(1, 1, merchant.x, merchant.y, growth, message)
+                  && growth.fragments == 40 && growth.cores == 1,
+              "Buying a core exchanges the correct currency");
+        Check(residents.Trade(1, 2, merchant.x, merchant.y, growth, message)
+                  && growth.fragments == 62 && growth.cores == 0,
+              "Selling a core credits the listed price");
+        float health = 80;
+        Check(residents.UseKit(health, 100, message) && health == 100 && residents.Kits() == 2,
+              "Healing kit caps recovery and consumes one item");
+        Check(!residents.UseKit(health, 100, message) && residents.Kits() == 2,
+              "No kit consumed at full health");
+
+        echo::CombatWorld combat;
+        combat.EnsureNearbyZones(merchant.x, merchant.y);
+        for (auto& monster : combat.monsters)
+        {
+            monster.health = 0;
+        }
+        combat.Update(.05, merchant.x, merchant.y, false, &residents);
+        Check(std::none_of(combat.projectiles.begin(),
+                           combat.projectiles.end(),
+                           [](const echo::Projectile& shot)
+                           {
+                               return shot.npcTarget;
+                           }),
+              "Neutral NPCs are excluded from automatic attacks");
+        Check(!residents.Challenge(1, merchant.x + 20, merchant.y, message),
+              "Distant PK is rejected");
+        Check(residents.Challenge(1, merchant.x, merchant.y, message)
+                  && !residents.CanTrade(1, merchant.x, merchant.y),
+              "Explicit PK locks trading during combat");
+        const float before = combat.health;
+        for (int i = 0; i < 16; ++i)
+        {
+            combat.Update(.05, merchant.x, merchant.y, false, &residents);
+        }
+        Check(combat.health == before - 9,
+              "NPC counterattack damages player through existing combat");
+        combat.growth.level = 50;
+        combat.shotCooldown = 0;
+        const auto kills = combat.growth.kills;
+        combat.Update(.05, merchant.x, merchant.y, false, &residents);
+        Check(residents.Find(1)->defeated && !residents.Enemy() && combat.growth.kills == kills,
+              "NPC defeat does not award monster quest progress");
+        const auto fallen = *residents.Find(1);
+        residents.Update(3, true, 360, 36);
+        residents.Update(0, true, 0, 0);
+        Check(residents.Find(1)->defeated && residents.Find(1)->x == fallen.x
+                  && residents.Find(1)->y == fallen.y,
+              "Defeated resident stays at the encounter location across region streaming");
+
+        std::ostringstream saved;
+        saved.precision(17);
+        residents.Write(saved);
+        echo::NpcWorld restored;
+        std::istringstream input(saved.str());
+        Check(restored.Read(input), "NPC state and transactions deserialize");
+        restored.Update(0, true, 0, 0);
+        Check(restored.Find(1)->defeated && restored.Kits() == 2 && restored.Stock(1).kits == 0,
+              "Reload preserves defeat, purchased kits and depleted stock");
+        std::istringstream invalid("NPC_WORLD 0 100 0");
+        Check(!restored.Read(invalid) && restored.Kits() == 2,
+              "Malformed state is rejected atomically");
+        restored.Update(49, false, 0, 0);
+        restored.Update(0, true, 0, 0);
+        Check(!restored.Find(1)->defeated && restored.Stock(1).kits == 3,
+              "Recovery and restock continue while the player is away");
+        merchant = *restored.Find(1);
+        Check(restored.Challenge(1, merchant.x, merchant.y, message),
+              "Recovered NPC is available for interaction again");
+        combat.growth.level = 1;
+        combat.health = 1;
+        combat.shotCooldown = 0;
+        combat.invulnerability = 0;
+        combat.projectiles.clear();
+        bool died = false;
+        for (int i = 0; i < 20; ++i)
+        {
+            died = combat.Update(.05, merchant.x, merchant.y, false, &restored).playerDied || died;
+        }
+        Check(died && combat.health == 0,
+              "Lethal NPC damage emits the standard player death outcome");
+    }
 } // namespace
 
 int main()
@@ -402,6 +559,7 @@ int main()
         GraphBehavior(SceneContext{state, view});
         LevelBehavior(state, view);
         EntityBehavior(state, view);
+        ResidentBehavior();
         echo::QuestState restored;
         std::istringstream serialized(QuestData(state.quests));
         Check(restored.Read(serialized), "Existing quest serialization readable");

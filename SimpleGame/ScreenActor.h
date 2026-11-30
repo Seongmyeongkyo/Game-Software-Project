@@ -12,7 +12,8 @@ namespace prototype
         DeathFlash,
         QuestJournal,
         Dialogue,
-        Journal
+        Journal,
+        Shop
     };
 
     class ScreenActor : public Actor
