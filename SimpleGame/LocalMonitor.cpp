@@ -7,6 +7,7 @@
 #include "LocalMonitor.h"
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -140,6 +141,95 @@ namespace
             start = end + 2;
         }
         return found;
+    }
+
+    bool ReadSearch(std::string_view value, std::string& search)
+    {
+        constexpr size_t MaxSearchBytes = 160;
+        search.clear();
+        while (!value.empty() && search.size() < MaxSearchBytes)
+        {
+            const char c = value.front();
+            value.remove_prefix(1);
+            if (c == '%')
+            {
+                if (value.size() < 2)
+                {
+                    return false;
+                }
+                unsigned byte = 0;
+                const auto end = value.data() + 2;
+                const auto parsed = std::from_chars(value.data(), end, byte, 16);
+                if (parsed.ec != std::errc() || parsed.ptr != end)
+                {
+                    return false;
+                }
+                search.push_back(static_cast<char>(byte));
+                value.remove_prefix(2);
+            }
+            else
+            {
+                search.push_back(c == '+' ? ' ' : c);
+            }
+        }
+        return value.empty();
+    }
+
+    bool ReadMonsterQuery(std::string_view parameters, MonsterMonitorQuery& query)
+    {
+        while (!parameters.empty())
+        {
+            const auto separator = parameters.find('&');
+            const auto parameter = parameters.substr(0, separator);
+            parameters = separator == std::string_view::npos ? std::string_view()
+                                                             : parameters.substr(separator + 1);
+            const auto equals = parameter.find('=');
+            if (equals == std::string_view::npos)
+            {
+                return false;
+            }
+            const auto name = parameter.substr(0, equals);
+            const auto value = parameter.substr(equals + 1);
+            if (name == "page")
+            {
+                const auto end = value.data() + value.size();
+                const auto parsed = std::from_chars(value.data(), end, query.page);
+                if (parsed.ec != std::errc() || parsed.ptr != end || query.page == 0)
+                {
+                    return false;
+                }
+            }
+            else if (name == "status")
+            {
+                if (value != "all" && value != "alive" && value != "charging"
+                    && value != "respawning" && value != "defeated")
+                {
+                    return false;
+                }
+                query.status = value == "all" ? std::string_view() : value;
+            }
+            else if (name == "kind")
+            {
+                if (value != "all" && value != "boss" && value != "normal")
+                {
+                    return false;
+                }
+                query.kind = value;
+            }
+            else if (name == "scope")
+            {
+                if (value != "all" && value != "nearby")
+                {
+                    return false;
+                }
+                query.nearbyOnly = value == "nearby";
+            }
+            else if (name == "q" && !ReadSearch(value, query.search))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     void Reply(SOCKET client, const char* status, const char* type, std::string_view body)
@@ -296,29 +386,46 @@ struct LocalMonitor::Server
             || (version != "HTTP/1.1" && version != "HTTP/1.0"))
         {
             Reply(client, "400 Bad Request", Json, R"({"error":"invalid_request"})");
+            return;
         }
-        else if (method != "GET")
+        if (method != "GET")
         {
             Reply(client, "405 Method Not Allowed", Json, R"({"error":"get_only"})");
+            return;
         }
-        else if (target == "/" || target == "/index.html")
+
+        const std::string_view url(target);
+        const auto separator = url.find('?');
+        const auto path = url.substr(0, separator);
+        if (path == "/" || path == "/index.html")
         {
             Reply(client, "200 OK", "text/html; charset=utf-8", page);
         }
-        else if (target == "/api/status")
+        else if (path == "/api/status" || path == "/api/monsters")
         {
-            std::shared_ptr<const std::string> current;
+            std::shared_ptr<const MonitorSnapshot> current;
             {
                 const std::lock_guard<std::mutex> lock(snapshotMutex);
                 current = snapshot;
             }
-            if (current)
+            if (!current)
             {
-                Reply(client, "200 OK", Json, *current);
+                Reply(client, "503 Service Unavailable", Json, R"({"error":"snapshot_pending"})");
+            }
+            else if (path == "/api/status")
+            {
+                Reply(client, "200 OK", Json, current->worldStatus);
             }
             else
             {
-                Reply(client, "503 Service Unavailable", Json, R"({"error":"snapshot_pending"})");
+                MonsterMonitorQuery query;
+                if (separator != std::string_view::npos
+                    && !ReadMonsterQuery(url.substr(separator + 1), query))
+                {
+                    Reply(client, "400 Bad Request", Json, R"({"error":"invalid_monster_query"})");
+                    return;
+                }
+                Reply(client, "200 OK", Json, MakeMonsterMonitorPage(*current, query));
             }
         }
         else
@@ -334,7 +441,7 @@ struct LocalMonitor::Server
     std::string page;
     std::thread worker;
     std::mutex snapshotMutex;
-    std::shared_ptr<const std::string> snapshot;
+    std::shared_ptr<const MonitorSnapshot> snapshot;
 };
 
 LocalMonitor::LocalMonitor() = default;
@@ -372,12 +479,12 @@ uint16_t LocalMonitor::Port() const
     return m_Server ? m_Server->boundPort : 0;
 }
 
-void LocalMonitor::Publish(std::string snapshot)
+void LocalMonitor::Publish(MonitorSnapshot snapshot)
 {
     if (m_Server)
     {
-        auto payload = std::make_shared<const std::string>(std::move(snapshot));
+        auto payload = std::make_shared<const MonitorSnapshot>(std::move(snapshot));
         const std::lock_guard<std::mutex> lock(m_Server->snapshotMutex);
-        m_Server->snapshot = std::move(payload);
+        m_Server->snapshot.swap(payload);
     }
 }

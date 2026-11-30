@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Combat.h"
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -10,10 +12,34 @@ namespace echo
     class GameState;
 }
 
-// Build on the game thread. The HTTP worker only reads immutable JSON strings.
-std::string MakeMonitorSnapshot(const echo::GameState& state,
-                                std::string_view screen,
-                                uint64_t sequence);
+struct MonitorSnapshot
+{
+    std::string worldStatus;
+    std::vector<echo::Monster> monsters;
+    uint64_t sequence = 0;
+    int64_t timestampMs = 0;
+    double playerX = 0.0;
+    double playerY = 0.0;
+    uint64_t targetId = 0;
+    bool inLumia = false;
+    bool combatRunning = false;
+};
+
+struct MonsterMonitorQuery
+{
+    size_t page = 1;
+    std::string status;
+    std::string kind;
+    std::string search;
+    bool nearbyOnly = false;
+};
+
+// The game thread captures state. The HTTP worker builds pages from the immutable snapshot.
+MonitorSnapshot MakeMonitorSnapshot(const echo::GameState& state,
+                                    std::string_view screen,
+                                    uint64_t sequence);
+std::string MakeMonsterMonitorPage(const MonitorSnapshot& snapshot,
+                                   const MonsterMonitorQuery& query);
 
 class LocalMonitor
 {
@@ -26,7 +52,7 @@ public:
     bool Start(uint16_t preferredPort = 8765);
     void Stop();
     uint16_t Port() const;
-    void Publish(std::string snapshot);
+    void Publish(MonitorSnapshot snapshot);
 
 private:
     struct Server;

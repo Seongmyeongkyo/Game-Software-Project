@@ -24,9 +24,9 @@
     .muted, small { color: var(--muted); }
     .pill { display: inline-block; padding: 3px 9px; border: 1px solid var(--line);
             border-radius: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-    .live, .working { color: var(--mint); border-color: #537b6b; }
-    .combat, .offline { color: var(--red); border-color: #845757; }
-    .moving, .recovering { color: var(--gold); border-color: #786446; }
+    .live, .working, .alive { color: var(--mint); border-color: #537b6b; }
+    .combat, .offline, .charging { color: var(--red); border-color: #845757; }
+    .moving, .recovering, .respawning { color: var(--gold); border-color: #786446; }
     .overview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-top: 26px; }
     .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
     .active { border-color: #587e70; }
@@ -36,12 +36,15 @@
     .details { display: flex; flex-wrap: wrap; gap: 3px 13px; }
     .player { margin-top: 14px; }
     .player strong { color: var(--mint); }
-    section { margin-top: 30px; }
+    .view-switch { margin: 26px 0 16px; }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; }
-    select, input {
+    select, input, button {
       background: var(--panel); color: var(--text); border: 1px solid var(--line);
       border-radius: 7px; padding: 7px 10px; font: inherit;
     }
+    button { cursor: pointer; }
+    button[aria-pressed="true"] { background: var(--raised); color: var(--mint); border-color: #587e70; }
+    button:disabled { cursor: default; opacity: .5; }
     input { min-width: 0; width: 200px; }
     .table-wrap { margin-top: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; }
     table { width: 100%; min-width: 825px; border-collapse: collapse; text-align: left; }
@@ -52,6 +55,8 @@
     td:nth-child(1), td:nth-child(2), td:nth-child(3), td:nth-child(5), td:nth-child(6) { white-space: nowrap; }
     .npc-job, .npc-goal, .inventory { display: block; margin-top: 2px; }
     progress { display: block; width: 80px; height: 5px; margin-top: 5px; accent-color: var(--mint); }
+    .pagination { justify-content: flex-end; flex-wrap: wrap; margin-top: 10px; }
+    .monster-status .pill { margin-right: 5px; }
     a { color: var(--mint); }
     footer { margin-top: 18px; }
     @media(max-width: 680px) {
@@ -72,7 +77,11 @@
     </header>
     <div id="worlds" class="overview" aria-label="세계별 상태"></div>
     <div id="player" class="card player" hidden></div>
-    <section aria-labelledby="roster">
+    <div class="controls view-switch" role="group" aria-label="개체 목록 선택">
+      <button type="button" id="show-npcs" aria-controls="npc-panel" aria-pressed="true">NPC</button>
+      <button type="button" id="show-monsters" aria-controls="monster-panel" aria-pressed="false">몬스터</button>
+    </div>
+    <section id="npc-panel" aria-labelledby="roster">
       <div class="section-head">
         <div>
           <h2 id="roster">NPC 상태</h2>
@@ -103,18 +112,61 @@
         </table>
       </div>
     </section>
+    <section id="monster-panel" aria-labelledby="monster-roster" hidden>
+      <div class="section-head">
+        <div>
+          <h2 id="monster-roster">몬스터 상태 · 루미아</h2>
+          <small id="monster-count"></small>
+        </div>
+        <div class="controls">
+          <select id="monster-scope" aria-label="몬스터 위치 필터">
+            <option value="all">전체 기록</option>
+            <option value="nearby">플레이어 주변</option>
+          </select>
+          <select id="monster-kind" aria-label="몬스터 분류 필터">
+            <option value="all">모든 분류</option>
+            <option value="normal">일반</option>
+            <option value="boss">보스</option>
+          </select>
+          <select id="monster-state" aria-label="몬스터 상태 필터">
+            <option value="all">모든 상태</option>
+            <option value="alive">생존</option>
+            <option value="charging">공격 예고</option>
+            <option value="respawning">재생성 대기</option>
+            <option value="defeated">처치됨</option>
+          </select>
+          <input type="search" id="monster-search" aria-label="몬스터 이름 또는 개체 ID 검색" placeholder="이름 또는 개체 ID" maxlength="40">
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">몬스터</th><th scope="col">분류 / 레벨</th><th scope="col">상태</th>
+            <th scope="col">생명력</th><th scope="col">위치 X, Y</th><th scope="col">활성 범위</th></tr></thead>
+          <tbody id="monsters"><tr><td colspan="6" class="muted">게임의 상태를 기다리는 중입니다.</td></tr></tbody>
+        </table>
+      </div>
+      <div class="row pagination">
+        <a id="monster-json" href="/api/monsters" target="_blank" rel="noopener">몬스터 JSON</a>
+        <button type="button" id="monster-prev" disabled>이전</button>
+        <small id="monster-page">1 / 1</small>
+        <button type="button" id="monster-next" disabled>다음</button>
+      </div>
+    </section>
     <footer class="row">
       <small id="updated">갱신 기록 없음</small>
-      <a href="/api/status" target="_blank" rel="noopener">JSON 응답 보기</a>
+      <a href="/api/status" target="_blank" rel="noopener">월드 및 NPC JSON</a>
     </footer>
     <p class="muted"><small>몬스터 수는 이미 생성된 개체의 기록을 기준으로 합니다. NPC는 고정 인물과 현재 또는 마지막 루미아 주변 구역을 표시합니다. 유실체는 별도로 집계합니다.</small></p>
   </main>
   <script>
     const byId = id => document.getElementById(id);
     const statusNames = {working: '작업', moving: '이동', combat: '교전', recovering: '복구', stationed: '대기'};
+    const monsterStates = {alive: '생존', charging: '공격 예고', respawning: '재생성 대기', defeated: '처치됨'};
     const screens = {play: '플레이', shop: '상점', dialogue: '대화', cinematic: '컷신', quests: '퀘스트', help: '도움말', journal: '기록'};
     const format = new Intl.NumberFormat('ko-KR', {maximumFractionDigits: 1});
     let snapshot;
+    let monsterPage = 1;
+    let monsterRequest;
 
     function node(tag, text, className) {
       const element = document.createElement(tag);
@@ -204,9 +256,116 @@
       byId('npcs').replaceChildren(...rows);
     }
 
+    function monsterMessage(text) {
+      const row = node('tr');
+      const cell = node('td', text, 'muted');
+      cell.colSpan = 6;
+      row.append(cell);
+      byId('monsters').replaceChildren(row);
+    }
+
+    function renderMonsters(data) {
+      const pages = Math.max(1, Math.ceil(data.total_matches / data.page_size));
+      monsterPage = data.page;
+      byId('monster-count').textContent = `검색 결과 ${format.format(data.total_matches)}마리 · 전체 ${format.format(data.total_records)}마리`;
+      byId('monster-page').textContent = `${format.format(data.page)} / ${format.format(pages)}`;
+      byId('monster-prev').disabled = data.page <= 1;
+      byId('monster-next').disabled = data.page >= pages;
+      if (!data.monsters.length) {
+        monsterMessage(data.total_records ? '조건에 맞는 몬스터가 없습니다.' : '아직 생성된 몬스터가 없습니다.');
+        return;
+      }
+      byId('monsters').replaceChildren(...data.monsters.map(monster => {
+        const row = node('tr');
+        const identity = node('td');
+        identity.append(node('strong', monster.name), node('small', `ID ${monster.id}`, 'npc-job'));
+        const classification = node('td', `${monster.boss ? '보스' : '일반'} · Lv.${monster.level}`);
+        const status = node('td', undefined, 'monster-status');
+        status.append(node('span', monsterStates[monster.status] ?? monster.status, 'pill ' + monster.status));
+        if (monster.targeted) status.append(node('span', '자동 조준 대상', 'pill live'));
+        const remaining = monster.status === 'charging' ? monster.telegraph_seconds : monster.respawn_seconds;
+        if (remaining > 0) {
+          const seconds = format.format(Math.ceil(remaining * 10) / 10);
+          status.append(node('small', `${seconds}초 남음${monster.simulated ? '' : ' · 타이머 정지'}`, 'npc-job'));
+        }
+        const health = node('td', `${format.format(monster.health)} / ${format.format(monster.max_health)}`);
+        const bar = node('progress');
+        bar.max = monster.max_health;
+        bar.value = monster.health;
+        bar.setAttribute('aria-label', `${monster.name} 생명력`);
+        health.append(bar);
+        const position = node('td', `${format.format(monster.x)}, ${format.format(monster.y)}`);
+        position.append(node('small', `구역 ${monster.zone_x}, ${monster.zone_y}`, 'npc-job'));
+        const scope = monster.simulated ? '시뮬레이션 중' : monster.nearby ? '주변 · 비활성' : '범위 밖';
+        row.append(identity, classification, status, health, position, node('td', scope));
+        return row;
+      }));
+    }
+
+    async function refreshMonsters() {
+      monsterRequest?.abort();
+      const controller = new AbortController();
+      monsterRequest = controller;
+      const timer = setTimeout(() => controller.abort(), 2500);
+      const query = new URLSearchParams({page: monsterPage, scope: byId('monster-scope').value,
+        kind: byId('monster-kind').value, status: byId('monster-state').value,
+        q: byId('monster-search').value.trim()});
+      const path = '/api/monsters';
+      byId('monster-json').href = `${path}?${query}`;
+      try {
+        const response = await fetch(`${path}?${query}`, {cache: 'no-store', signal: controller.signal});
+        if (!response.ok) throw new Error('status');
+        const data = await response.json();
+        if (data.schema_version !== 1 || data.type !== 'monster_status') throw new Error('schema');
+        if (Date.now() - data.timestamp_ms > 5000) throw new Error('stale');
+        if (monsterRequest !== controller) return;
+        renderMonsters(data);
+        query.set('page', monsterPage);
+        byId('monster-json').href = `${path}?${query}`;
+      } catch {
+        if (monsterRequest === controller) {
+          byId('monster-count').textContent = '몬스터 데이터를 받지 못했습니다.';
+        }
+      } finally {
+        clearTimeout(timer);
+        if (monsterRequest === controller) monsterRequest = undefined;
+      }
+    }
+
+    function showMonsters(show) {
+      byId('monster-panel').hidden = !show;
+      byId('npc-panel').hidden = show;
+      byId('show-npcs').setAttribute('aria-pressed', String(!show));
+      byId('show-monsters').setAttribute('aria-pressed', String(show));
+      if (show) {
+        refreshMonsters();
+      } else {
+        monsterRequest?.abort();
+        monsterRequest = undefined;
+        renderNpcs();
+      }
+    }
+
+    function goToMonsterPage(page) {
+      monsterPage = page;
+      byId('monster-prev').disabled = true;
+      byId('monster-next').disabled = true;
+      byId('monster-count').textContent = '';
+      monsterMessage('몬스터 상태를 불러오는 중입니다.');
+      refreshMonsters();
+    }
+
     for (const id of ['world-filter', 'state-filter', 'search']) {
       byId(id).addEventListener('input', renderNpcs);
     }
+    for (const id of ['monster-scope', 'monster-kind', 'monster-state', 'monster-search']) {
+      byId(id).addEventListener('input', () => goToMonsterPage(1));
+    }
+    byId('show-npcs').addEventListener('click', () => showMonsters(false));
+    byId('show-monsters').addEventListener('click', () => showMonsters(true));
+    byId('monster-prev').addEventListener('click', () => goToMonsterPage(monsterPage - 1));
+    byId('monster-next').addEventListener('click', () => goToMonsterPage(monsterPage + 1));
+
     function connection(text, className) {
       const target = byId('connection');
       if (target.textContent !== text) target.textContent = text;
@@ -223,7 +382,11 @@
         if (Date.now() - data.timestamp_ms > 5000) throw new Error('stale');
         snapshot = data;
         renderWorlds(data);
-        renderNpcs();
+        if (byId('npc-panel').hidden) {
+          if (!monsterRequest) refreshMonsters();
+        } else {
+          renderNpcs();
+        }
         byId('updated').textContent = `갱신 ${new Date(data.timestamp_ms).toLocaleTimeString('ko-KR')}`;
         connection('실시간 연결', 'live');
       } catch {

@@ -532,7 +532,7 @@ namespace echo
         for (Monster& monster : monsters)
         {
             const double distance = Distance(playerX, playerY, monster.x, monster.y);
-            if (distance > 20.0)
+            if (distance > MonsterSimulationRadius)
             {
                 continue;
             }

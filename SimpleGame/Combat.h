@@ -8,6 +8,7 @@ namespace echo
 {
     class NpcWorld;
     constexpr double ResonanceHubRadius = 2.8;
+    constexpr double MonsterSimulationRadius = 20.0;
 
     struct Growth
     {

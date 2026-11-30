@@ -5,6 +5,9 @@
 #include <Windows.h>
 #include "LocalMonitor.h"
 #include "GameState.h"
+#include <algorithm>
+#include <array>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <iomanip>
@@ -42,7 +45,7 @@ namespace
         output << '"';
     }
 
-    void JsonText(std::ostream& output, std::wstring_view text)
+    std::string Utf8(std::wstring_view text)
     {
         const int length = WideCharToMultiByte(CP_UTF8,
                                                0,
@@ -64,7 +67,60 @@ namespace
                                 nullptr,
                                 nullptr);
         }
-        JsonString(output, utf8);
+        return utf8;
+    }
+
+    void JsonText(std::ostream& output, std::wstring_view text)
+    {
+        JsonString(output, Utf8(text));
+    }
+
+    bool NearbyMonster(const MonitorSnapshot& snapshot, const echo::Monster& monster)
+    {
+        return snapshot.inLumia
+               && std::hypot(monster.x - snapshot.playerX, monster.y - snapshot.playerY)
+                      <= echo::MonsterSimulationRadius;
+    }
+
+    std::string_view MonsterStatus(const echo::Monster& monster)
+    {
+        if (monster.health <= 0.0f)
+        {
+            return !monster.boss && monster.respawnTimer > 0.0f ? "respawning" : "defeated";
+        }
+        return monster.boss && monster.telegraph > 0.0f ? "charging" : "alive";
+    }
+
+    std::string_view MonsterName(int kind)
+    {
+        static const std::array names = {Utf8(echo::CombatWorld::MonsterName(0)),
+                                         Utf8(echo::CombatWorld::MonsterName(1)),
+                                         Utf8(echo::CombatWorld::MonsterName(2)),
+                                         Utf8(echo::CombatWorld::MonsterName(3)),
+                                         Utf8(echo::CombatWorld::MonsterName(-1))};
+        return kind >= 0 && static_cast<size_t>(kind) < names.size() - 1 ? names[kind]
+                                                                         : names.back();
+    }
+
+    void WriteMonster(std::ostream& out,
+                      const MonitorSnapshot& snapshot,
+                      const echo::Monster& monster)
+    {
+        const auto status = MonsterStatus(monster);
+        const bool nearby = NearbyMonster(snapshot, monster);
+        const bool simulated = snapshot.combatRunning && nearby && status != "defeated";
+        const bool targeted =
+            snapshot.combatRunning && monster.health > 0.0f && monster.id == snapshot.targetId;
+        out << "{\"id\":\"" << monster.id << "\",\"name\":";
+        JsonString(out, MonsterName(monster.kind));
+        out << ",\"kind\":" << monster.kind << ",\"boss\":" << monster.boss
+            << ",\"level\":" << monster.level << ",\"status\":\"" << status << '"'
+            << ",\"health\":" << monster.health << ",\"max_health\":" << monster.maxHealth
+            << ",\"x\":" << monster.x << ",\"y\":" << monster.y << ",\"zone_x\":" << monster.zoneX
+            << ",\"zone_y\":" << monster.zoneY << ",\"nearby\":" << nearby
+            << ",\"simulated\":" << simulated << ",\"targeted\":" << targeted
+            << ",\"respawn_seconds\":" << monster.respawnTimer
+            << ",\"telegraph_seconds\":" << monster.telegraph << '}';
     }
 
     struct WorldCounts
@@ -142,10 +198,22 @@ namespace
     }
 } // namespace
 
-std::string MakeMonitorSnapshot(const echo::GameState& state,
-                                std::string_view screen,
-                                uint64_t sequence)
+MonitorSnapshot MakeMonitorSnapshot(const echo::GameState& state,
+                                    std::string_view screen,
+                                    uint64_t sequence)
 {
+    MonitorSnapshot snapshot;
+    snapshot.sequence = sequence;
+    snapshot.timestampMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                               std::chrono::system_clock::now().time_since_epoch())
+                               .count();
+    snapshot.playerX = state.x;
+    snapshot.playerY = state.y;
+    snapshot.inLumia = state.realm == 1;
+    snapshot.combatRunning = snapshot.inLumia && screen == "play" && state.combat.health > 0.0f;
+    snapshot.targetId = state.combat.targetId;
+    snapshot.monsters = state.combat.monsters;
+
     const auto residents = state.residents.MonitorRoster();
     const auto tracked = state.quests.Tracked();
     WorldCounts counts[2];
@@ -160,8 +228,8 @@ std::string MakeMonitorSnapshot(const echo::GameState& state,
     lumia.residentCount = residents.size();
     lumia.npcCount += residents.size();
     lumia.simulatedResidents = state.realm == 1 ? state.residents.Nearby().size() : 0;
-    lumia.monsterRecords = state.combat.monsters.size();
-    for (const auto& monster : state.combat.monsters)
+    lumia.monsterRecords = snapshot.monsters.size();
+    for (const auto& monster : snapshot.monsters)
     {
         if (monster.health <= 0)
         {
@@ -169,7 +237,7 @@ std::string MakeMonitorSnapshot(const echo::GameState& state,
         }
         ++lumia.aliveMonsters;
         lumia.aliveBosses += monster.boss;
-        if (state.realm == 1 && std::hypot(monster.x - state.x, monster.y - state.y) <= 20)
+        if (NearbyMonster(snapshot, monster))
         {
             ++lumia.nearbyMonsters;
         }
@@ -179,14 +247,11 @@ std::string MakeMonitorSnapshot(const echo::GameState& state,
         ++counts[discovery.realm].discoveries;
     }
 
-    const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(
-                               std::chrono::system_clock::now().time_since_epoch())
-                               .count();
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::boolalpha << std::fixed << std::setprecision(3)
         << "{\"schema_version\":1,\"type\":\"world_status\",\"sequence\":" << sequence
-        << ",\"timestamp_ms\":" << timestamp << ",\"screen\":";
+        << ",\"timestamp_ms\":" << snapshot.timestampMs << ",\"screen\":";
     JsonString(out, screen);
     out << ",\"broadcasting\":" << state.broadcasting << ",\"player\":{\"world_id\":\""
         << (state.realm == 1 ? "lumia" : "reality") << "\",\"x\":" << state.x
@@ -198,7 +263,8 @@ std::string MakeMonitorSnapshot(const echo::GameState& state,
     out << ",\"objective\":";
     JsonText(out, tracked.objective);
     out << ",\"progress\":" << tracked.progress << ",\"required\":" << tracked.required
-        << ",\"episode_complete\":" << state.quests.EpisodeFinished() << "},\"worlds\":[";
+        << ",\"episode_complete\":" << state.quests.EpisodeFinished()
+        << "},\"monster_endpoint\":\"/api/monsters\",\"worlds\":[";
 
     for (int realm = 0; realm < 2; ++realm)
     {
@@ -255,6 +321,70 @@ std::string MakeMonitorSnapshot(const echo::GameState& state,
             }
         }
         out << "]}";
+    }
+    out << "]}";
+    snapshot.worldStatus = out.str();
+    return snapshot;
+}
+
+std::string MakeMonsterMonitorPage(const MonitorSnapshot& snapshot,
+                                   const MonsterMonitorQuery& query)
+{
+    constexpr size_t PageSize = 30;
+    const bool searchId =
+        !query.search.empty() && query.search.find_first_not_of("0123456789") == std::string::npos;
+    std::vector<const echo::Monster*> matches;
+    matches.reserve(snapshot.monsters.size());
+    for (const auto& monster : snapshot.monsters)
+    {
+        if ((query.kind == "boss" && !monster.boss) || (query.kind == "normal" && monster.boss)
+            || (query.nearbyOnly && !NearbyMonster(snapshot, monster)))
+        {
+            continue;
+        }
+        if (!query.status.empty()
+            && (query.status == "alive" ? monster.health <= 0.0f
+                                        : MonsterStatus(monster) != query.status))
+        {
+            continue;
+        }
+        if (searchId)
+        {
+            char id[20];
+            const auto parsed = std::to_chars(id, id + sizeof(id), monster.id);
+            const std::string_view identity(id, static_cast<size_t>(parsed.ptr - id));
+            if (identity.find(query.search) == std::string_view::npos)
+            {
+                continue;
+            }
+        }
+        else if (!query.search.empty()
+                 && MonsterName(monster.kind).find(query.search) == std::string_view::npos)
+        {
+            continue;
+        }
+        matches.push_back(&monster);
+    }
+
+    const auto pageCount = std::max<size_t>(1, (matches.size() + PageSize - 1) / PageSize);
+    const auto page = std::clamp(query.page, size_t{1}, pageCount);
+    const auto start = (page - 1) * PageSize;
+    const auto end = std::min(start + PageSize, matches.size());
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::boolalpha << std::fixed << std::setprecision(3)
+        << "{\"schema_version\":1,\"type\":\"monster_status\",\"sequence\":" << snapshot.sequence
+        << ",\"timestamp_ms\":" << snapshot.timestampMs
+        << ",\"world_id\":\"lumia\",\"page\":" << page << ",\"page_size\":" << PageSize
+        << ",\"total_records\":" << snapshot.monsters.size()
+        << ",\"total_matches\":" << matches.size() << ",\"monsters\":[";
+    for (size_t index = start; index < end; ++index)
+    {
+        if (index != start)
+        {
+            out << ',';
+        }
+        WriteMonster(out, snapshot, *matches[index]);
     }
     out << "]}";
     return out.str();
