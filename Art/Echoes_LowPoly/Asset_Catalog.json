@@ -1979,6 +1979,30 @@
           "loop": false,
           "planar_root_motion": false,
           "turn_degrees": -90
+        },
+        "Walk": {
+          "action": "MON_01_sentinel__Walk",
+          "frames": [
+            1,
+            47
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": true,
+          "turn_degrees": 0,
+          "travel_m": 0.975,
+          "speed_m_per_s": 0.6359
+        },
+        "Walk_InPlace": {
+          "action": "MON_01_sentinel__Walk_InPlace",
+          "frames": [
+            1,
+            47
+          ],
+          "fps": 30,
+          "loop": true,
+          "planar_root_motion": false,
+          "turn_degrees": 0
         }
       }
     },
@@ -2301,6 +2325,30 @@
         "loop": false,
         "planar_root_motion": false,
         "turn_degrees": -90
+      },
+      "Walk": {
+        "action": "NPC__Walk",
+        "frames": [
+          1,
+          39
+        ],
+        "fps": 30,
+        "loop": true,
+        "planar_root_motion": true,
+        "turn_degrees": 0,
+        "travel_m": 0.87,
+        "speed_m_per_s": 0.6868
+      },
+      "Walk_InPlace": {
+        "action": "NPC__Walk_InPlace",
+        "frames": [
+          1,
+          39
+        ],
+        "fps": 30,
+        "loop": true,
+        "planar_root_motion": false,
+        "turn_degrees": 0
       }
     }
   },
@@ -2311,10 +2359,11 @@
     ],
     "timeline_markers": {
       "Idle": 1,
-      "Run_InPlace": 27,
-      "Jump": 96,
-      "Turn": 155
+      "Walk_InPlace": 27,
+      "Run_InPlace": 125,
+      "Jump": 194,
+      "Turn": 253
     },
-    "note": "Frames include a duplicate loop endpoint. Floating monsters use a glide and lift instead of footstep locomotion."
+    "note": "Frames include a duplicate loop endpoint. Walk is available for NPCs and the Sentinel; floating monsters continue hovering until Run."
   }
 }
