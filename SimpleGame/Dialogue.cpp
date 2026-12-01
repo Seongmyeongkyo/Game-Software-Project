@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Dialogue.h"
+#include "NpcWorld.h"
 #include "Renderer.h"
 #include <algorithm>
 #include <cmath>
@@ -242,6 +243,24 @@ namespace
                          color);
     }
 
+    const wchar_t* ResidentPortrait(echo::NpcJob job)
+    {
+        switch (job)
+        {
+        case echo::NpcJob::Merchant:
+            return L"Assets/Dialogue/narin.png";
+        case echo::NpcJob::Salvager:
+            return L"Assets/Dialogue/yujin.png";
+        case echo::NpcJob::Surveyor:
+            return L"Assets/Dialogue/ren.png";
+        case echo::NpcJob::Guard:
+            return L"Assets/Dialogue/sion.png";
+        case echo::NpcJob::Restorer:
+            return L"Assets/Dialogue/roa.png";
+        }
+        return L"";
+    }
+
     void Portrait(Renderer& renderer,
                   const std::wstring& asset,
                   const std::wstring& title,
@@ -475,6 +494,14 @@ namespace narrative
         StartPage();
     }
 
+    void DialogueState::SetResidentCounterpart(const echo::Npc& npc)
+    {
+        speakerLabel = std::wstring(npc.name) + L" · " + echo::NpcWorld::JobName(npc.job);
+        counterpartLabel = npc.name;
+        counterpartImage = ResidentPortrait(npc.job);
+        customCounterpart = true;
+    }
+
     void DialogueState::BeginCinematic(StoryMoment storyMoment)
     {
         Begin(std::wstring(), Speaker::Narrator, storyMoment);
@@ -629,6 +656,11 @@ namespace narrative
     size_t DialogueState::PageCount() const
     {
         return m_Pages.size();
+    }
+
+    void DrawShopkeeperPortrait(Renderer& renderer, const echo::Npc& npc, double time)
+    {
+        Portrait(renderer, ResidentPortrait(npc.job), npc.name, 1170, true, time, 1.0f, C(0xE5CFAC));
     }
 
     void Draw(Renderer& renderer, const DialogueState& state, double time)

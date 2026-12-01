@@ -328,6 +328,7 @@ namespace prototype
                                            L"재고 " + std::to_wstring(stock.cores),
                                            L"매입 가능 " + std::to_wstring(3 - stock.cores)};
         draw->Rect(0, 0, 1440, 900, C(0x020813, .66f));
+        narrative::DrawShopkeeperPortrait(*draw, *npc, view->time);
         Panel(340, 159, 760, 567, .99f);
         Label(380, 193, std::wstring(npc->name) + L"의 기억 노점", 28, C(0xF2DCB9), 700);
         QuestText(382, 242, echo::NpcWorld::Goal(npc->job), 14, C(0xAFC1C5), 45, 2);

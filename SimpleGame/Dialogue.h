@@ -6,6 +6,11 @@
 
 class Renderer;
 
+namespace echo
+{
+    struct Npc;
+}
+
 namespace narrative
 {
     enum class Speaker
@@ -44,6 +49,7 @@ namespace narrative
                    Speaker currentSpeaker,
                    StoryMoment storyMoment = StoryMoment::None);
         void BeginCinematic(StoryMoment storyMoment);
+        void SetResidentCounterpart(const echo::Npc& npc);
         void Tick(double dt);
         void RevealAll();
         bool Complete() const;
@@ -73,4 +79,5 @@ namespace narrative
     };
 
     void Draw(Renderer& renderer, const DialogueState& state, double time);
+    void DrawShopkeeperPortrait(Renderer& renderer, const echo::Npc& npc, double time);
 } // namespace narrative

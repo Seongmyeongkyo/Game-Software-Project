@@ -559,8 +559,6 @@ namespace
 
     void InteractWithResident(const echo::Npc& npc)
     {
-        const std::wstring name =
-            std::wstring(npc.name) + L" · " + echo::NpcWorld::JobName(npc.job);
         if (npc.job == echo::NpcJob::Merchant)
         {
             if (state->residents.CanTrade(npc.id, state->x, state->y))
@@ -578,9 +576,7 @@ namespace
                          + echo::NpcWorld::CompletedWork(npc.job) + L" "
                          + std::to_wstring(npc.completedRoutes) + L"회",
                      narrative::Speaker::Narrator);
-        view.dialogue.speakerLabel = name;
-        view.dialogue.counterpartLabel = name;
-        view.dialogue.customCounterpart = true;
+        view.dialogue.SetResidentCounterpart(npc);
     }
 
     void ChallengeNearbyResident()
