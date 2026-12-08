@@ -308,6 +308,11 @@ namespace echo
         return m_Nearby;
     }
 
+    const std::vector<NpcSkillEffect>& NpcWorld::SkillEffects() const
+    {
+        return m_SkillEffects;
+    }
+
     const Npc* NpcWorld::Find(uint64_t id) const
     {
         const auto found = std::find_if(m_Nearby.begin(),
@@ -366,9 +371,14 @@ namespace echo
         if (!inLumia)
         {
             m_Nearby.clear();
+            m_SkillEffects.clear();
             m_RosterReady = false;
             return;
         }
+        m_SkillEffects.erase(
+            std::remove_if(m_SkillEffects.begin(), m_SkillEffects.end(), [&](const auto& effect)
+                           { return m_Time - effect.started >= NpcSkillEffect::Duration; }),
+            m_SkillEffects.end());
         const auto region = [](double coordinate)
         {
             return static_cast<int>(std::clamp(std::floor(coordinate / RegionSize + .5),
@@ -519,14 +529,15 @@ namespace echo
         return true;
     }
 
-    float NpcWorld::Counterattack(double dt, double playerX, double playerY)
+    float NpcWorld::Counterattack(double dt, double playerX, double playerY, bool playerVulnerable)
     {
         Npc* npc = m_EnemyId ? FindMutable(m_EnemyId) : nullptr;
-        return npc ? AdvanceAttack(*npc, m_PlayerAttack, dt, playerX, playerY, true) : 0;
+        return npc ? AdvanceAttack(*npc, m_PlayerAttack, dt, playerX, playerY, true, playerVulnerable)
+                   : 0;
     }
 
     float NpcWorld::AdvanceAttack(Npc& npc, Attack& attack, double dt, double targetX,
-                                 double targetY, bool againstPlayer)
+                                 double targetY, bool againstPlayer, bool targetVulnerable)
     {
         if (dt <= 0 || Distance(targetX, targetY, 0, 0) < ResonanceHubRadius)
         {
@@ -567,25 +578,45 @@ namespace echo
             npc.castProgress = -1;
             npc.skillFlash = 1;
             attack.cooldown = job.attackPeriod;
+            NpcSkillEffect effect{npc.job, {npc.skillOriginX, npc.skillOriginY},
+                                  {npc.aimX, npc.aimY}, m_Time, std::nullopt, false};
+            bool hit = false;
             switch (npc.job)
             {
             case NpcJob::Salvager:
-                return Distance(npc.x, npc.y, targetX, targetY) <= job.range ? job.damage : 0;
+                effect.destination = effect.origin;
+                hit = Distance(npc.x, npc.y, targetX, targetY) <= job.range;
+                break;
             case NpcJob::Surveyor:
-                return SegmentDistance(targetX, targetY, npc.x, npc.y, npc.aimX, npc.aimY)
-                               <= ShotWidth
-                           ? job.damage : 0;
+                hit = SegmentDistance(targetX, targetY, npc.x, npc.y, npc.aimX, npc.aimY)
+                      <= ShotWidth;
+                break;
             case NpcJob::Guard:
                 move(npc.aimX, npc.aimY,
                      std::clamp(Distance(npc.x, npc.y, npc.aimX, npc.aimY) - .7, 0.0, GuardDash));
-                return Distance(npc.x, npc.y, targetX, targetY) <= GuardReach ? job.damage : 0;
+                effect.destination = {npc.x, npc.y};
+                hit = Distance(npc.x, npc.y, targetX, targetY) <= GuardReach;
+                break;
             case NpcJob::Restorer:
+                effect.restored = npc.health < npc.maxHealth;
                 npc.health = std::min(npc.maxHealth, npc.health + 6);
-                return Distance(npc.aimX, npc.aimY, targetX, targetY) <= RestorationRadius
-                           ? job.damage : 0;
+                hit = Distance(npc.aimX, npc.aimY, targetX, targetY) <= RestorationRadius;
+                break;
             case NpcJob::Merchant:
                 return 0;
             }
+            if (hit && targetVulnerable)
+            {
+                effect.impact = NpcSkillEffect::Point{targetX, targetY};
+            }
+            // At most three combatants can release skills in the same update.
+            constexpr size_t MaxVisibleEffects = 8;
+            if (m_SkillEffects.size() == MaxVisibleEffects)
+            {
+                m_SkillEffects.erase(m_SkillEffects.begin());
+            }
+            m_SkillEffects.push_back(effect);
+            return hit ? job.damage : 0;
         }
         const double step = dt * job.walkSpeed;
         const double spacing = Distance(npc.x, npc.y, targetX, targetY) - job.range * .82;

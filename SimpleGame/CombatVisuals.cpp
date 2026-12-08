@@ -579,60 +579,233 @@ namespace combat_visuals
         Ring(renderer, foot, radiusX * progress, radiusY * progress, C(0xED91AA, .55f), 2.0f);
     }
 
-    void DrawResidentSkill(Renderer& renderer, const echo::Npc& npc, Vec2 origin, Vec2 aim,
-                           Vec2 foot)
+    namespace
     {
-        const bool casting = npc.castProgress >= 0;
-        const float strength = casting ? .38f + .47f * npc.castProgress : npc.skillFlash;
-        const float emission = casting ? .38f : 1.05f;
-        const auto field = [&](Vec2 center, double radius, unsigned color)
+        constexpr unsigned ResidentSkillColors[] = {0xEED29E, 0x70F0B7, 0x73CCFF, 0xBB91FF, 0xF79DDA};
+        constexpr float PixelsPerGroundUnit = 67.88f;
+        constexpr float GoldenAngle = 2.399963f;
+
+        Vec2 Along(Vec2 a, Vec2 b, float fraction)
         {
-            const float x = static_cast<float>(radius * 67.88);
-            const float y = x * .5f;
-            Ellipse(renderer, center, x, y, C(color, strength * .13f).Emissive(emission * .55f));
-            Ring(renderer, center, x, y, C(color, strength).Emissive(emission),
-                 casting ? 2.0f : 3.0f);
+            return {a.x + (b.x - a.x) * fraction, a.y + (b.y - a.y) * fraction};
+        }
+
+        void Glint(Renderer& renderer, Vec2 p, float size, Color color)
+        {
+            Poly(renderer,
+                 {{p.x, p.y - size * 1.55f}, {p.x + size, p.y}, {p.x, p.y + size * 1.55f},
+                  {p.x - size, p.y}},
+                 color);
+        }
+
+        void Fragments(Renderer& renderer, Vec2 center, float progress, float radius,
+                       float rise, unsigned color, int count)
+        {
+            const float fade = 1.0f - progress;
+            const float spread = .12f + .88f * std::sqrt(progress);
+            for (int i = 0; i < count; ++i)
+            {
+                const float angle = i * GoldenAngle + progress * .9f;
+                const float reach = radius * spread * (.45f + .55f * (i % 7) / 6.0f);
+                const Vec2 p(center.x + std::cos(angle) * reach,
+                             center.y + std::sin(angle) * reach * .48f
+                                 - rise * progress * (.55f + .15f * (i % 4)));
+                const float size = (.9f + .57f * (i % 5)) * (.45f + .55f * fade);
+                Glint(renderer, p, size, C(i % 4 == 0 ? 0xF5FBFF : color, fade * .94f).Emissive(.98f));
+            }
+        }
+
+        void Wave(Renderer& renderer, Vec2 center, float radius, float progress, unsigned color)
+        {
+            if (progress >= 1)
+            {
+                return;
+            }
+            const float front = radius * (.13f + progress * .87f);
+            const float opacity = 1.0f - progress;
+            Ring(renderer, center, front, front * .5f, C(color, opacity * .36f).Emissive(.8f), 8);
+            Ring(renderer, center, front, front * .5f, C(color, opacity * .92f).Emissive(1.16f), 2);
+        }
+
+        void DrawSalvagePulse(Renderer& renderer, Vec2 origin, float t, unsigned color)
+        {
+            const float radius = static_cast<float>(echo::NpcWorld::SkillRadius(echo::NpcJob::Salvager))
+                                 * PixelsPerGroundUnit;
+            const float burst = std::max(0.f, 1.0f - t * 3.0f);
+            Wave(renderer, origin, radius, t * 1.55f, color);
+            if (t >= .15f)
+            {
+                Wave(renderer, origin, radius * .84f, (t - .15f) * 1.55f, 0xC0FFE2);
+            }
+            Fragments(renderer, {origin.x, origin.y - 11}, t, radius * .93f, 54, color, 30);
+            renderer.Line({origin.x, origin.y - 5}, {origin.x, origin.y - 28 - 7 * burst},
+                          3, C(0xCEFFE9, burst * .75f).Emissive(1.15f));
+            Glint(renderer, {origin.x, origin.y - 24}, 7 * burst,
+                  C(0xD9FFEF, burst).Emissive(1.25f));
+        }
+
+        void DrawSurveyShot(Renderer& renderer, Vec2 origin, Vec2 goal, float t, unsigned color)
+        {
+            origin.y -= 29;
+            goal.y -= 24;
+            const float dx = goal.x - origin.x;
+            const float dy = goal.y - origin.y;
+            const float length = std::max(1.0f, std::hypot(dx, dy));
+            const Vec2 side(-dy / length, dx / length);
+            const float flash = std::max(0.f, 1.0f - t * 2.9f);
+            // Damage resolves on release. The tracer travels along the already visible beam.
+            renderer.Line(origin, goal, 1.4f, C(color, flash * .82f).Emissive(1.09f));
+            const float reach = std::min(1.f, .36f + t * 9.0f);
+            const Vec2 tip = Along(origin, goal, reach);
+            const float tipWidth = 5 * flash;
+            Poly(renderer,
+                 {{origin.x + side.x, origin.y + side.y},
+                  {tip.x + side.x * tipWidth, tip.y + side.y * tipWidth},
+                  {tip.x - side.x * tipWidth, tip.y - side.y * tipWidth},
+                  {origin.x - side.x, origin.y - side.y}},
+                 C(color, flash * .72f).Emissive(1.16f));
+            renderer.Line(origin, tip, 2.1f, C(0xE3F8FF, flash * .92f).Emissive(1.20f));
+            Glint(renderer, origin, 8 * flash, C(color, flash).Emissive(1.24f));
+            Glint(renderer, tip, 5 * flash, C(0xD4F5FF, flash).Emissive(1.24f));
+
+            for (int i = 0; i < 24; ++i)
+            {
+                const float fraction = std::pow((i + .5f) / 24, .56f) * reach;
+                const float fan = std::sin(GoldenAngle * i) * (4 + t * 31) * fraction;
+                const auto point = Along(origin, goal, fraction);
+                const Vec2 p(point.x + side.x * fan,
+                             point.y + side.y * fan - 16 * t * (i % 3));
+                Glint(renderer, p, .85f + fraction * (i % 4),
+                      C(i % 3 == 0 ? 0xCDF4FF : color, (1 - t) * (.34f + .62f * fraction))
+                          .Emissive(.91f));
+            }
+        }
+
+        void DrawGuardRush(Renderer& renderer, Vec2 origin, Vec2 landing, float t, unsigned color)
+        {
+            const Vec2 start(origin.x, origin.y - 13);
+            const Vec2 end(landing.x, landing.y - 13);
+            const float trail = std::max(0.f, 1.0f - t * 1.9f);
+            const float distance = std::hypot(landing.x - origin.x, landing.y - origin.y);
+            if (distance > 3)
+            {
+                const Vec2 normal((origin.y - landing.y) / distance, (landing.x - origin.x) / distance);
+                const Vec2 tail = Along(start, end, t * .56f);
+                Poly(renderer,
+                     {tail, {end.x + normal.x * 18, end.y + normal.y * 18}, end,
+                      {end.x - normal.x * 18, end.y - normal.y * 18}},
+                     C(color, trail * .5f).Emissive(1.12f));
+                renderer.Line(tail, end, 5, C(0xF0D8FF, trail * .87f).Emissive(1.24f));
+                for (int i = 1; i <= 6; ++i)
+                {
+                    auto point = Along(tail, end, i / 7.0f);
+                    point.y -= 3 + i * 2;
+                    renderer.Line({point.x - 12 - i, point.y + 19},
+                                  {point.x + 7, point.y - 14}, 2.2f,
+                                  C(color, trail * (.32f + i * .08f)).Emissive(.96f));
+                }
+            }
+            Wave(renderer, landing, 78, t * 1.36f, color);
+            Fragments(renderer, landing, t, 83, 58, color, 23);
+            const auto crest = Vec2(landing.x, landing.y - 29 - 18 * t);
+            Glint(renderer, crest, 11 * trail, C(0xF5E4FF, trail).Emissive(1.15f));
+        }
+
+        void DrawRestoration(Renderer& renderer, Vec2 origin, Vec2 goal, float t,
+                             unsigned color, bool restored)
+        {
+            const float fade = 1.0f - t;
+            const float radius = static_cast<float>(echo::NpcWorld::SkillRadius(echo::NpcJob::Restorer))
+                                 * PixelsPerGroundUnit;
+            Wave(renderer, goal, radius, t * 1.35f, color);
+            for (int i = 0; i < 22; ++i)
+            {
+                const float angle = i * GoldenAngle + t * 5.8f;
+                const float orbit = radius * (.72f - t * .30f) * (.5f + (i % 6) * .10f);
+                const float raise = 6 + t * (43 + i % 6 * 13.0f);
+                Glint(renderer, {goal.x + std::cos(angle) * orbit,
+                                 goal.y + std::sin(angle) * orbit * .5f - raise},
+                      1.3f + (i % 4) * .9f, C(i % 4 == 0 ? 0xFDE4F9 : color, fade).Emissive(1.04f));
+            }
+            Ring(renderer, {goal.x, goal.y - 25 * t}, radius * .61f, radius * .305f,
+                 C(color, fade * .87f).Emissive(1.12f), 2);
+
+            constexpr unsigned HealColor = 0xA3FFE0;
+            const Vec2 rise(origin.x, origin.y - 9 - t * 53);
+            Ring(renderer, rise, 27, 13, C(HealColor, fade * (restored ? .92f : .4f)).Emissive(1));
+            Fragments(renderer, origin, t, 34, 72, HealColor, 14);
+            if (restored)
+            {
+                renderer.Line({rise.x - 9, rise.y}, {rise.x + 9, rise.y}, 2.5f,
+                              C(HealColor, fade).Emissive(1.20f));
+                renderer.Line({rise.x, rise.y - 9}, {rise.x, rise.y + 9}, 2.5f,
+                              C(HealColor, fade).Emissive(1.20f));
+            }
+        }
+    } // namespace
+
+    void DrawResidentTelegraph(Renderer& renderer, const echo::Npc& npc, Vec2 origin, Vec2 aim)
+    {
+        const unsigned color = ResidentSkillColors[static_cast<unsigned>(npc.job)];
+        const float strength = .38f + .47f * npc.castProgress;
+        const auto field = [&](Vec2 center, double radius)
+        {
+            const float width = static_cast<float>(radius) * PixelsPerGroundUnit;
+            Ellipse(renderer, center, width, width * .5f, C(color, strength * .13f));
+            Ring(renderer, center, width, width * .5f, C(color, strength).Emissive(.38f), 2);
         };
         switch (npc.job)
         {
         case echo::NpcJob::Salvager:
-            field(origin, echo::NpcWorld::SkillRadius(npc.job), 0x70F0B7);
-            if (!casting)
-            {
-                field(origin, echo::NpcWorld::SkillRadius(npc.job) * (1.0 - strength * .65),
-                      0xC1FFE0);
-            }
+            field(origin, echo::NpcWorld::SkillRadius(npc.job));
             break;
         case echo::NpcJob::Surveyor:
-            renderer.Line(origin, aim, 9, C(0x5CB7FF, strength * .28f).Emissive(emission));
-            renderer.Line(origin, aim, casting ? 3.0f : 5.0f,
-                          C(0xA7E6FF, strength).Emissive(emission));
-            if (casting)
-            {
-                Ring(renderer, aim, 10, 5, C(0xA7E6FF, strength).Emissive(emission));
-            }
-            else
-            {
-                const float travel = 1.0f - strength;
-                const Vec2 bolt(origin.x + (aim.x - origin.x) * travel,
-                                origin.y + (aim.y - origin.y) * travel);
-                renderer.Circle(bolt.x, bolt.y, 4, C(0xD0F2FF, strength).Emissive(1.15f));
-            }
+            renderer.Line(origin, aim, 9, C(0x5CB7FF, strength * .28f).Emissive(.38f));
+            renderer.Line(origin, aim, 3, C(0xA7E6FF, strength).Emissive(.38f));
+            Ring(renderer, aim, 10, 5, C(0xA7E6FF, strength).Emissive(.38f));
             break;
         case echo::NpcJob::Guard:
-            renderer.Line(origin, casting ? aim : foot, casting ? 4.0f : 12.0f,
-                          C(0xCEACFF, strength).Emissive(emission));
-            field(casting ? aim : foot, .70, 0xCEACFF);
+            renderer.Line(origin, aim, 4, C(color, strength).Emissive(.38f));
+            field(aim, .70);
             break;
         case echo::NpcJob::Restorer:
-            field(aim, echo::NpcWorld::SkillRadius(npc.job), 0xF89FDA);
-            if (!casting)
-            {
-                Ring(renderer, foot, 24, 12, C(0x9DF4D7, strength).Emissive(emission));
-            }
+            field(aim, echo::NpcWorld::SkillRadius(npc.job));
             break;
         case echo::NpcJob::Merchant:
             break;
+        }
+    }
+
+    void DrawResidentEffect(Renderer& renderer, const echo::NpcSkillEffect& effect,
+                            Vec2 origin, Vec2 destination, Vec2 impact, float progress)
+    {
+        const float t = std::clamp(progress, 0.0f, 1.0f);
+        const unsigned color = ResidentSkillColors[static_cast<unsigned>(effect.job)];
+        switch (effect.job)
+        {
+        case echo::NpcJob::Salvager:
+            DrawSalvagePulse(renderer, origin, t, color);
+            break;
+        case echo::NpcJob::Surveyor:
+            DrawSurveyShot(renderer, origin, destination, t, color);
+            break;
+        case echo::NpcJob::Guard:
+            DrawGuardRush(renderer, origin, destination, t, color);
+            break;
+        case echo::NpcJob::Restorer:
+            DrawRestoration(renderer, origin, destination, t, color, effect.restored);
+            break;
+        case echo::NpcJob::Merchant:
+            return;
+        }
+
+        // Contact particles appear only at a confirmed hit, separate from a visible miss.
+        if (effect.impact && t < .46f)
+        {
+            impact.y -= 25;
+            Fragments(renderer, impact, t / .46f, 36, 23, color, 11);
+            const float fade = 1.0f - t / .46f;
+            Glint(renderer, impact, 9 * fade, C(0xFFFAF5, fade).Emissive(1.35f));
         }
     }
 

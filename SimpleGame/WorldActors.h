@@ -174,6 +174,14 @@ namespace prototype
         echo::Projectile m_Projectile;
     };
 
+    class ResidentSkillEffectsActor : public Actor
+    {
+    public:
+        ResidentSkillEffectsActor();
+        void Update(double dt, const SceneContext& context) override;
+        void Draw(RenderContext& context) const override;
+    };
+
     enum class EnvironmentKind
     {
         Backdrop,

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <iosfwd>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -46,6 +47,24 @@ namespace echo
         float skillFlash = 0;
     };
 
+    struct NpcSkillEffect
+    {
+        struct Point
+        {
+            double x;
+            double y;
+        };
+
+        static constexpr double Duration = .72;
+
+        NpcJob job;
+        Point origin;
+        Point destination;
+        double started;
+        std::optional<Point> impact;
+        bool restored;
+    };
+
     struct TradeOption
     {
         const wchar_t* name;
@@ -68,6 +87,7 @@ namespace echo
 
         void Update(double dt, bool inLumia, double playerX, double playerY);
         const std::vector<Npc>& Nearby() const;
+        const std::vector<NpcSkillEffect>& SkillEffects() const;
         std::vector<Npc> MonitorRoster() const;
         double RecoveryRemaining(uint64_t id) const;
         const Npc* Find(uint64_t id) const;
@@ -84,7 +104,7 @@ namespace echo
         bool Challenge(uint64_t id, double playerX, double playerY, std::wstring& message);
         const Npc* Enemy() const;
         bool DamageEnemy(uint64_t id, float damage, std::wstring& message);
-        float Counterattack(double dt, double playerX, double playerY);
+        float Counterattack(double dt, double playerX, double playerY, bool playerVulnerable = true);
         void EndConflict();
 
         bool CanTrade(uint64_t id, double playerX, double playerY) const;
@@ -126,7 +146,7 @@ namespace echo
         void RefreshRoster(int regionX, int regionY);
         void EvaluateResident(Npc& npc) const;
         float AdvanceAttack(Npc& npc, Attack& attack, double dt, double targetX, double targetY,
-                            bool againstPlayer);
+                            bool againstPlayer, bool targetVulnerable = true);
         void StartResidentDuel(double playerX, double playerY);
         void UpdateResidentDuel(double dt, double playerX, double playerY);
         void EndResidentDuel();
@@ -135,6 +155,7 @@ namespace echo
 
         std::map<uint64_t, Record> m_Records;
         std::vector<Npc> m_Nearby;
+        std::vector<NpcSkillEffect> m_SkillEffects;
         double m_Time = 0;
         int m_Kits = 0;
         int m_RegionX = 0;

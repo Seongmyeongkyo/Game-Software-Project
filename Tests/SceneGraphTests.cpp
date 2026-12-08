@@ -639,6 +639,7 @@ namespace
                       "Job skill announces itself before dealing damage");
             }
             Check(world.Find(id)->castProgress >= 0, "Job skill has a visible windup");
+            Check(world.SkillEffects().empty(), "Windup publishes no release effect");
             const auto before = *world.Find(id);
             float damage = 0;
             for (int i = 0; i < 20 && world.Find(id)->castProgress >= 0; ++i)
@@ -648,17 +649,30 @@ namespace
             const auto after = *world.Find(id);
             Check(damage == skillDamage[id - 2] && after.skillFlash > 0,
                   "Each job skill hits for its own damage and shows an impact");
+            Check(world.SkillEffects().size() == 1 && world.SkillEffects().front().job == resident.job,
+                  "Each job publishes one effect on release");
+            const auto& effect = world.SkillEffects().front();
+            Check(effect.impact && effect.impact->x == playerX && effect.impact->y == playerY,
+                  "An impact follows the actual target position");
             if (resident.job == echo::NpcJob::Guard)
             {
                 Check(std::hypot(after.x - before.x, after.y - before.y) > 1,
                       "Patrol guard actually dashes before impact");
+                Check(effect.origin.x == before.x && effect.origin.y == before.y
+                          && effect.destination.x == after.x && effect.destination.y == after.y,
+                      "Dash visuals cover the actual movement from start to landing");
             }
             if (resident.job == echo::NpcJob::Restorer)
             {
-                Check(after.health == before.health + 6, "Restorer recovers 6 HP on release");
+                Check(after.health == before.health + 6 && effect.restored,
+                      "Restorer recovers 6 HP and triggers the healing cue on release");
             }
             Check(world.Counterattack(.05, playerX, playerY) == 0,
                   "Job skill cannot immediately fire again");
+            world.EndConflict();
+            Check(world.SkillEffects().size() == 1, "Effects survive the end of the encounter");
+            world.Update(echo::NpcSkillEffect::Duration + .05, true, 0, 0);
+            Check(world.SkillEffects().empty(), "Played skill effects expire");
         }
 
         echo::NpcWorld survey;
@@ -678,6 +692,10 @@ namespace
         }
         Check(sidestepDamage == 0 && survey.Find(3)->skillFlash > 0,
               "Side stepping the locked line dodges the surveyor shot");
+        Check(survey.SkillEffects().size() == 1 && !survey.SkillEffects().front().impact,
+              "A dodged shot still renders without a target impact");
+        survey.Update(0, false, 0, 0);
+        Check(survey.SkillEffects().empty(), "Realm changes clear the old realm's effects");
 
         echo::NpcWorld neighborhood;
         std::array<bool, 4> skillSeen{};

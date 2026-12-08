@@ -726,7 +726,7 @@ namespace echo
 
         if (residents && health > 0.0f)
         {
-            const float damage = residents->Counterattack(dt, playerX, playerY);
+            const float damage = residents->Counterattack(dt, playerX, playerY, invulnerability <= 0);
             if (damage > 0.0f)
             {
                 hurtPlayer(damage);

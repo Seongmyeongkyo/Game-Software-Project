@@ -261,11 +261,11 @@ namespace prototype
             {
                 facing = std::atan2(targetX - position.x, position.y - targetY);
             }
-            if (aiming)
+            if (m_Npc.castProgress >= 0)
             {
-                combat_visuals::DrawResidentSkill(
+                combat_visuals::DrawResidentTelegraph(
                     renderer, m_Npc, drawing.Iso(m_Npc.skillOriginX, m_Npc.skillOriginY),
-                    drawing.Iso(m_Npc.aimX, m_Npc.aimY), foot);
+                    drawing.Iso(m_Npc.aimX, m_Npc.aimY));
             }
         }
         const bool imported = renderer.DrawModel(
@@ -571,6 +571,41 @@ namespace prototype
         }
         trail.push_back(drawing.Iso(p.x, p.y));
         combat_visuals::DrawProjectile(context.renderer, m_Projectile, trail, context.view.time);
+    }
+
+    ResidentSkillEffectsActor::ResidentSkillEffectsActor()
+        : Actor("resident-skill-effects", ActorLayer::Effect)
+    {
+    }
+
+    void ResidentSkillEffectsActor::Update(double, const SceneContext& context)
+    {
+        SetContentVisible(!context.state.residents.SkillEffects().empty());
+    }
+
+    void ResidentSkillEffectsActor::Draw(RenderContext& context) const
+    {
+        SceneDrawing drawing(context);
+        const auto& world = context.state.residents;
+        for (const auto& effect : world.SkillEffects())
+        {
+            const double age = world.WorldTime() - effect.started;
+            const auto origin = drawing.Iso(effect.origin.x, effect.origin.y);
+            const auto destination = drawing.Iso(effect.destination.x, effect.destination.y);
+            // Keep a margin for particles spreading beyond either end of the effect.
+            if (std::max(origin.x, destination.x) < -175
+                || std::min(origin.x, destination.x) > 1615
+                || std::max(origin.y, destination.y) < -140
+                || std::min(origin.y, destination.y) > 1040)
+            {
+                continue;
+            }
+            const auto impact = effect.impact ? drawing.Iso(effect.impact->x, effect.impact->y)
+                                              : destination;
+            combat_visuals::DrawResidentEffect(
+                context.renderer, effect, origin, destination, impact,
+                static_cast<float>(age / echo::NpcSkillEffect::Duration));
+        }
     }
 
     EnvironmentActor::EnvironmentActor(std::string name, EnvironmentKind kind, int index)

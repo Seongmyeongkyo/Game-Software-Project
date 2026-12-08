@@ -18,6 +18,7 @@ namespace prototype
         Group("characters").Spawn<Actor>("residents");
         player->Spawn<AttackRangeActor>();
         player->Spawn<GuardActor>();
+        Graph().Root().Spawn<ResidentSkillEffectsActor>();
         for (int index = 0; index < 65; ++index)
         {
             Group("atmosphere")
