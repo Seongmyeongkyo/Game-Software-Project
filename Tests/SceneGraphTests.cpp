@@ -748,6 +748,81 @@ namespace
               "Every non-merchant job uses its skill during autonomous duels");
         Check(neighborhood.Valid(), "Repeated autonomous duels preserve a valid NPC record");
     }
+
+    void ResidentDuelWinnerBehavior()
+    {
+        echo::GameState state(false);
+        state.realm = 1;
+        auto& world = state.residents;
+        echo::Npc winner;
+        uint64_t defeated = 0;
+        world.Update(0, true, 0, 0);
+        for (int frame = 0; frame < 2000 && !winner.id; ++frame)
+        {
+            auto before = std::find_if(world.Nearby().begin(), world.Nearby().end(),
+                                       [](const auto& npc) { return npc.rivalId && npc.id == 4; });
+            const echo::Npc contender = before == world.Nearby().end() ? echo::Npc{} : *before;
+            world.Update(.05, true, 0, 0);
+            const auto* opponent = world.Find(contender.rivalId);
+            const auto* after = world.Find(contender.id);
+            if (opponent && opponent->defeated && after && !after->defeated)
+            {
+                winner = *after;
+                defeated = opponent->id;
+                Check(winner.health == contender.health && winner.health < winner.maxHealth,
+                      "The winning guard keeps its reduced HP");
+                const auto strike = std::find_if(world.SkillEffects().begin(),
+                                                 world.SkillEffects().end(), [&](const auto& effect)
+                                                 {
+                                                     return effect.job == winner.job
+                                                            && effect.started == world.WorldTime();
+                                                 });
+                Check(strike != world.SkillEffects().end()
+                          && winner.x == strike->destination.x && winner.y == strike->destination.y,
+                      "The winning guard stays at its actual final dash position");
+            }
+        }
+        Check(winner.id && defeated && winner.catchingBreath && !winner.rivalId,
+              "The survivor rests on scene without staying in combat");
+        Check(world.Find(defeated)->health == 0 && world.RecoveryRemaining(defeated) > 44,
+              "Only the loser enters the recovery countdown");
+        View view;
+        LevelManager levels;
+        levels.Update(0, state, view);
+        const auto actorId = "characters/residents/resident-" + std::to_string(winner.id);
+        auto* actor = levels.Get(1).Graph().Find(actorId);
+        Check(actor && actor->IsVisible() && actor->WorldPosition().x == winner.x
+                  && actor->WorldPosition().y == winner.y,
+              "Winner remains an interactive resident actor at the duel site");
+
+        std::ostringstream saved;
+        saved.precision(17);
+        world.Write(saved);
+        echo::NpcWorld loaded;
+        std::istringstream input(saved.str());
+        Check(loaded.Read(input), "Winner HP and the return path survive save and load");
+        loaded.Update(0, true, 0, 0);
+        const auto stillAtSite = [&]()
+        {
+            const auto* npc = loaded.Find(winner.id);
+            return npc && npc->x == winner.x && npc->y == winner.y
+                   && npc->health == winner.health && npc->catchingBreath;
+        };
+        Check(stillAtSite(), "Reload does not teleport or heal the injured winner");
+        loaded.Update(0, true, 360, 36);
+        Check(!loaded.Find(winner.id), "The winning NPC streams out with its region");
+        loaded.Update(4.9, true, 0, 0);
+        Check(stillAtSite(), "Injured winner stays in place through the rest window");
+        loaded.Update(.2, true, 0, 0);
+        const auto* walking = loaded.Find(winner.id);
+        const double distance = std::hypot(walking->x - winner.x, walking->y - winner.y);
+        Check(walking->moving && distance > 0 && distance <= .3 && walking->health == winner.health,
+              "Winner walks back to its route while keeping injured HP");
+        loaded.Update(10, false, 0, 0);
+        loaded.Update(0, true, 0, 0);
+        Check(loaded.Find(winner.id)->health == winner.health && !loaded.Find(winner.id)->catchingBreath,
+              "Returning to work does not restore the winner's HP");
+    }
 } // namespace
 
 int main()
@@ -761,6 +836,7 @@ int main()
         EntityBehavior(state, view);
         ResidentBehavior();
         ResidentDuelBehavior();
+        ResidentDuelWinnerBehavior();
         MainQuestReplayBehavior();
         echo::QuestState restored;
         std::istringstream serialized(QuestData(state.quests));

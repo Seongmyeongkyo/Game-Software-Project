@@ -21,6 +21,8 @@ namespace
     constexpr double PhaseSeconds = 12;
     constexpr double ShiftSeconds = 4 * PhaseSeconds;
     constexpr double RecoverySeconds = 45;
+    constexpr double DuelRestSeconds = 5;
+    constexpr double MaxAftermathSeconds = 60;
     constexpr double DuelInterval = 14;
     constexpr double DuelTimeout = 36;
     constexpr double DuelViewDistance = 20;
@@ -250,6 +252,10 @@ namespace echo
         {
             return L"기록 복구 중";
         }
+        if (npc.catchingBreath)
+        {
+            return L"결투 후 숨 고르는 중";
+        }
         if (npc.castProgress >= 0 || npc.skillFlash > 0)
         {
             return SkillName(npc.job);
@@ -410,24 +416,59 @@ namespace echo
         UpdateResidentDuel(dt, playerX, playerY);
     }
 
+    double NpcWorld::AftermathPause(const Record& record) const
+    {
+        return record.aftermath
+                   ? std::min(m_Time - record.aftermath->since, record.aftermath->duration) : 0;
+    }
+
+    void NpcWorld::AccountForAftermath(Record& record) const
+    {
+        if (record.aftermath)
+        {
+            record.pausedWork += AftermathPause(record);
+            record.aftermath->duration = 0;
+        }
+    }
+
     void NpcWorld::EvaluateResident(Npc& npc) const
     {
-        const auto record = m_Records.find(npc.id);
-        npc.defeated = record != m_Records.end() && record->second.recoveryUntil > m_Time;
-        npc.maxHealth = Info(npc.job).health;
+        const auto found = m_Records.find(npc.id);
+        const Record* record = found == m_Records.end() ? nullptr : &found->second;
+        const auto& job = Info(npc.job);
+        npc.defeated = record && record->recoveryUntil > m_Time;
+        npc.maxHealth = job.health;
         npc.health = npc.defeated ? 0 : npc.maxHealth;
+        npc.catchingBreath = false;
         npc.hostile = false;
         npc.rivalId = 0;
         npc.castProgress = -1;
         npc.skillFlash = 0;
-        const double paused = record == m_Records.end() ? 0 : record->second.pausedWork;
-        const double remaining = npc.defeated ? record->second.recoveryUntil - m_Time : 0;
+        const double paused = record ? record->pausedWork + AftermathPause(*record) : 0;
+        const double remaining = npc.defeated ? record->recoveryUntil - m_Time : 0;
         EvaluateSchedule(npc, std::max(0.0, m_Time - paused + remaining));
         if (npc.defeated)
         {
-            npc.x = record->second.defeatedX;
-            npc.y = record->second.defeatedY;
+            npc.x = record->defeatedX;
+            npc.y = record->defeatedY;
             npc.moving = false;
+        }
+        else if (record && record->aftermath)
+        {
+            const auto& after = *record->aftermath;
+            npc.health = std::min(npc.maxHealth, after.health);
+            const double elapsed = m_Time - after.since;
+            if (elapsed < after.duration)
+            {
+                // The work clock remains paused at the route position reached before the duel.
+                const double walk = std::max(0.0, elapsed - DuelRestSeconds);
+                const double duration = after.duration - DuelRestSeconds;
+                const double fraction = duration > 0 ? std::min(1.0, walk / duration) : 0;
+                npc.x = after.x + (npc.x - after.x) * fraction;
+                npc.y = after.y + (npc.y - after.y) * fraction;
+                npc.catchingBreath = elapsed < DuelRestSeconds;
+                npc.moving = !npc.catchingBreath;
+            }
         }
     }
 
@@ -498,10 +539,11 @@ namespace echo
             return false;
         }
         m_EnemyId = id;
-        m_Records.try_emplace(id);
+        AccountForAftermath(m_Records.try_emplace(id).first->second);
         m_ConflictStarted = m_Time;
         m_PlayerAttack = {};
         npc->hostile = true;
+        npc->catchingBreath = false;
         npc->moving = false;
         message = std::wstring(npc->name) + L" · 교전 시작 · 잔향탄 자동 발사";
         return true;
@@ -650,7 +692,7 @@ namespace echo
         m_NextDuel = m_Time + 3;
         const auto eligible = [&](const Npc& npc)
         {
-            return npc.job != NpcJob::Merchant && !npc.hostile && !npc.defeated
+            return npc.job != NpcJob::Merchant && !npc.hostile && !npc.defeated && !npc.catchingBreath
                    && Distance(npc.x, npc.y, playerX, playerY) <= DuelViewDistance
                    && Distance(npc.x, npc.y, 0, 0) >= ResonanceHubRadius;
         };
@@ -691,8 +733,8 @@ namespace echo
             m_Duel = {first->id, second->id};
             first->rivalId = second->id;
             second->rivalId = first->id;
-            m_Records.try_emplace(first->id);
-            m_Records.try_emplace(second->id);
+            AccountForAftermath(m_Records.try_emplace(first->id).first->second);
+            AccountForAftermath(m_Records.try_emplace(second->id).first->second);
             m_DuelAttacks = {};
             m_DuelStarted = m_Time;
         }
@@ -730,11 +772,12 @@ namespace echo
         second->health = std::max(0.f, second->health - firstHit);
         if (first->health == 0 || second->health == 0)
         {
-            EndResidentDuel();
+            const uint64_t winner = first->health > 0 ? first->id : (second->health > 0 ? second->id : 0);
+            EndResidentDuel(winner);
         }
     }
 
-    void NpcWorld::FinishCombatant(uint64_t id, double started)
+    void NpcWorld::FinishCombatant(uint64_t id, double started, bool wonDuel)
     {
         const auto found = m_Records.find(id);
         if (found == m_Records.end())
@@ -752,17 +795,27 @@ namespace echo
                 record.defeatedY = npc->y;
                 record.pausedWork += RecoverySeconds;
                 record.defeats = std::min(DefeatLimit, record.defeats + 1);
+                record.aftermath.reset();
+            }
+            else if (wonDuel)
+            {
+                Npc route = *npc;
+                EvaluateSchedule(route, std::max(0.0, m_Time - record.pausedWork));
+                const double walk = Distance(npc->x, npc->y, route.x, route.y)
+                                    / Info(npc->job).walkSpeed;
+                record.aftermath = Record::Aftermath{npc->x, npc->y, m_Time, DuelRestSeconds + walk,
+                                                      npc->health};
             }
             EvaluateResident(*npc);
         }
     }
 
-    void NpcWorld::EndResidentDuel()
+    void NpcWorld::EndResidentDuel(uint64_t winner)
     {
         if (m_Duel[0])
         {
-            FinishCombatant(m_Duel[0], m_DuelStarted);
-            FinishCombatant(m_Duel[1], m_DuelStarted);
+            FinishCombatant(m_Duel[0], m_DuelStarted, m_Duel[0] == winner);
+            FinishCombatant(m_Duel[1], m_DuelStarted, m_Duel[1] == winner);
             m_LastDuel = m_Duel;
             m_Duel = {};
             m_NextDuel = m_Time + DuelInterval;
@@ -906,13 +959,31 @@ namespace echo
             {
                 return false;
             }
+            if (record.aftermath)
+            {
+                const auto& after = *record.aftermath;
+                if (IsMerchant(entry.first) || record.recoveryUntil > m_Time
+                    || !std::isfinite(after.health) || after.health <= 0
+                    || !std::isfinite(after.x) || std::abs(after.x) >= 1.0e7
+                    || !std::isfinite(after.y) || std::abs(after.y) >= 1.0e7
+                    || !std::isfinite(after.since) || after.since < 0 || after.since > m_Time
+                    || !std::isfinite(after.duration) || after.duration < 0
+                    || (after.duration > 0 && after.duration < DuelRestSeconds)
+                    || after.duration > MaxAftermathSeconds)
+                {
+                    return false;
+                }
+            }
         }
         return true;
     }
 
     void NpcWorld::Write(std::ostream& output) const
     {
-        output << "NPC_WORLD " << m_Time << ' ' << m_Kits << ' ' << m_Records.size() << '\n';
+        const bool extended = std::any_of(m_Records.begin(), m_Records.end(),
+                                          [](const auto& entry) { return entry.second.aftermath.has_value(); });
+        output << (extended ? "NPC_WORLD_V2 " : "NPC_WORLD ") << m_Time << ' ' << m_Kits
+               << ' ' << m_Records.size() << '\n';
         for (const auto& entry : m_Records)
         {
             const auto& record = entry.second;
@@ -930,7 +1001,18 @@ namespace echo
             output << entry.first << ' ' << record.recoveryUntil << ' ' << record.defeatedX << ' '
                    << record.defeatedY << ' ' << record.pausedWork + activePause << ' '
                    << record.defeats << ' ' << record.stockCycle << ' ' << record.stock.kits << ' '
-                   << record.stock.cores << '\n';
+                   << record.stock.cores;
+            if (extended)
+            {
+                output << ' ' << (record.aftermath ? 1 : 0);
+                if (record.aftermath)
+                {
+                    const auto& after = *record.aftermath;
+                    output << ' ' << after.x << ' ' << after.y << ' ' << after.since << ' '
+                           << after.duration << ' ' << after.health;
+                }
+            }
+            output << '\n';
         }
     }
 
@@ -940,7 +1022,7 @@ namespace echo
         std::string token;
         size_t count = 0;
         if (!(input >> token >> candidate.m_Time >> candidate.m_Kits >> count)
-            || token != "NPC_WORLD" || count > RecordLimit)
+            || (token != "NPC_WORLD" && token != "NPC_WORLD_V2") || count > RecordLimit)
         {
             return false;
         }
@@ -950,8 +1032,28 @@ namespace echo
             Record record;
             if (!(input >> id >> record.recoveryUntil >> record.defeatedX >> record.defeatedY
                   >> record.pausedWork >> record.defeats >> record.stockCycle >> record.stock.kits
-                  >> record.stock.cores)
-                || !candidate.m_Records.emplace(id, record).second)
+                  >> record.stock.cores))
+            {
+                return false;
+            }
+            if (token == "NPC_WORLD_V2")
+            {
+                int present = 0;
+                if (!(input >> present) || (present != 0 && present != 1))
+                {
+                    return false;
+                }
+                if (present)
+                {
+                    Record::Aftermath after{};
+                    if (!(input >> after.x >> after.y >> after.since >> after.duration >> after.health))
+                    {
+                        return false;
+                    }
+                    record.aftermath = after;
+                }
+            }
+            if (!candidate.m_Records.emplace(id, record).second)
             {
                 return false;
             }

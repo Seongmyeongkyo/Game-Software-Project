@@ -251,7 +251,8 @@ namespace prototype
             model = renderer.Models().Find(jobs[static_cast<unsigned>(m_Npc.job)]);
         }
         double facing = m_Motion.Facing();
-        if (m_Npc.hostile || m_Npc.rivalId)
+        const bool fighting = m_Npc.hostile || m_Npc.rivalId;
+        if (fighting)
         {
             const auto* rival = context.state.residents.Find(m_Npc.rivalId);
             const bool aiming = m_Npc.castProgress >= 0 || m_Npc.skillFlash > 0;
@@ -305,20 +306,25 @@ namespace prototype
             renderer.RoundedRect(foot.x + 11, foot.y - 29, 13, 16, 2, C(0x573E57));
             renderer.Rect(foot.x + 13, foot.y - 26, 9, 6, coat.Emissive(.45f));
         }
-        if (m_Npc.hostile || m_Npc.rivalId)
+        if (fighting)
         {
             const Color combat = C(m_Npc.hostile ? 0xF3949B : 0xF7CE88).Emissive(.35f);
             drawing.Ring(foot.x, foot.y, 22, 9, 2, combat);
+        }
+        if (fighting || m_Npc.health < m_Npc.maxHealth)
+        {
+            const Color remaining = C(m_Npc.hostile ? 0xF3949B : (fighting ? 0xF7CE88 : 0x9ED9BF));
             renderer.Rect(foot.x - 26, foot.y - 65, 52, 4, C(0x442630));
-            renderer.Rect(foot.x - 26, foot.y - 65, 52 * m_Npc.health / m_Npc.maxHealth, 4, combat);
+            renderer.Rect(foot.x - 26, foot.y - 65, 52 * m_Npc.health / m_Npc.maxHealth, 4,
+                          remaining);
         }
         const std::wstring name =
             std::wstring(m_Npc.name) + L" · " + echo::NpcWorld::JobName(m_Npc.job);
         drawing.Label(foot.x - float(name.size()) * 6, foot.y - 88, name, 13, coat, 600);
-        if (distance < 7 || ((m_Npc.hostile || m_Npc.rivalId) && distance < 13))
+        if (distance < 7 || ((fighting || m_Npc.catchingBreath) && distance < 13))
         {
             drawing.Label(foot.x - 54, foot.y + 13, echo::NpcWorld::Activity(m_Npc), 12, coat);
-            if (!m_Npc.moving && !m_Npc.hostile && !m_Npc.rivalId)
+            if (!m_Npc.moving && !fighting && !m_Npc.catchingBreath)
             {
                 renderer.Rect(foot.x - 18, foot.y + 29, 36, 2, C(0x263847));
                 renderer.Rect(foot.x - 18, foot.y + 29, 36 * m_Npc.workProgress, 2, coat);

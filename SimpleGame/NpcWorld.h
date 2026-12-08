@@ -37,6 +37,7 @@ namespace echo
         float workProgress = 0;
         bool moving = false;
         bool defeated = false;
+        bool catchingBreath = false;
         bool hostile = false;
         uint64_t rivalId = 0;
         double aimX = 0;
@@ -133,6 +134,15 @@ namespace echo
 
         struct Record
         {
+            struct Aftermath
+            {
+                double x;
+                double y;
+                double since;
+                double duration;
+                float health;
+            };
+
             double recoveryUntil = 0;
             double defeatedX = 0;
             double defeatedY = 0;
@@ -140,17 +150,20 @@ namespace echo
             unsigned defeats = 0;
             uint64_t stockCycle = 0;
             ShopStock stock;
+            std::optional<Aftermath> aftermath;
         };
 
         Npc* FindMutable(uint64_t id);
         void RefreshRoster(int regionX, int regionY);
         void EvaluateResident(Npc& npc) const;
+        double AftermathPause(const Record& record) const;
+        void AccountForAftermath(Record& record) const;
         float AdvanceAttack(Npc& npc, Attack& attack, double dt, double targetX, double targetY,
                             bool againstPlayer, bool targetVulnerable = true);
         void StartResidentDuel(double playerX, double playerY);
         void UpdateResidentDuel(double dt, double playerX, double playerY);
-        void EndResidentDuel();
-        void FinishCombatant(uint64_t id, double started);
+        void EndResidentDuel(uint64_t winner = 0);
+        void FinishCombatant(uint64_t id, double started, bool wonDuel = false);
         uint64_t StockCycle() const;
 
         std::map<uint64_t, Record> m_Records;
