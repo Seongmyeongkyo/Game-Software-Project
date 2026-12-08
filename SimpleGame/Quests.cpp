@@ -46,12 +46,24 @@ namespace
                                       L"CH03 · 값을 매길 수 없는 것",
                                       L"CH04 · 거짓된 등가",
                                       L"CH05 · 끝나지 않는 우리의 이야기"};
+    constexpr int ChapterCount = sizeof(ChapterTitles) / sizeof(ChapterTitles[0]);
+    constexpr int VoiceQuestUnlockChapter = 4;
     const int ChapterXP[] = {25, 40, 55, 75, 120};
     const int ChapterFragments[] = {4, 6, 8, 12, 20};
     const int ChapterCores[] = {0, 0, 0, 1, 2};
     const int DailyRequired[] = {1, 5, 1};
     const int DailyXP[] = {20, 25, 20};
     const int DailyFragments[] = {4, 6, 5};
+
+    int CompletedMainChapters(int step)
+    {
+        int completed = 0;
+        while (completed < ChapterCount && step >= ChapterEnds[completed + 1])
+        {
+            ++completed;
+        }
+        return completed;
+    }
 
     QuestScene Lines(std::initializer_list<QuestLine> lines)
     {
@@ -123,6 +135,11 @@ namespace echo
     bool QuestState::IsMainTarget(QuestTarget target) const
     {
         return m_MainStep < MainStepCount && MainSteps[m_MainStep].target == target;
+    }
+
+    bool QuestState::VoiceQuestUnlocked() const
+    {
+        return m_RewardedMainChapters >= VoiceQuestUnlockChapter;
     }
 
     QuestScene QuestState::MainScene() const
@@ -402,7 +419,7 @@ namespace echo
                   L"나뭇잎 같은 빛이 고요히 흔들린다. 유실체에게 전할 숲의 풍경을 기록했다."},
                  {L"플레이어", L"돌아가면 어떤 장식을 놓고 싶은지 물어봐야겠다."}});
         }
-        if (target == QuestTarget::Ihyeon && m_MainStep >= 12)
+        if (target == QuestTarget::Ihyeon && VoiceQuestUnlocked())
         {
             if (m_SideSteps[2] == 0)
             {
@@ -549,15 +566,22 @@ namespace echo
                 L"메인 목표를 기록했습니다 · "
                 + std::wstring(m_MainStep < MainStepCount ? MainSteps[m_MainStep].objective
                                                           : L"첫 번째 에피소드 완료");
-            for (int chapter = 0; chapter < 5; ++chapter)
+            for (int chapter = 0; chapter < ChapterCount; ++chapter)
             {
                 if (m_MainStep == ChapterEnds[chapter + 1])
                 {
-                    reward.xp += ChapterXP[chapter];
-                    reward.fragments += ChapterFragments[chapter];
-                    reward.cores += ChapterCores[chapter];
-                    notification =
-                        std::wstring(ChapterTitles[chapter]) + L" 완료 · 보상을 받았습니다.";
+                    notification = std::wstring(ChapterTitles[chapter]) + L" · ";
+                    if (m_RewardedMainChapters <= chapter)
+                    {
+                        m_RewardedMainChapters = chapter + 1;
+                        reward = {ChapterXP[chapter], ChapterFragments[chapter], ChapterCores[chapter]};
+                        notification += L"완료 보상을 받았습니다.";
+                    }
+                    else
+                    {
+                        notification += L"이야기를 다시 마쳤습니다.";
+                    }
+                    break;
                 }
             }
         }
@@ -593,13 +617,13 @@ namespace echo
             changed = true;
             notification = L"외전 완료 · 내가 선택한 길 · 숲 장식이 세계에 남습니다.";
         }
-        else if (target == QuestTarget::Ihyeon && m_MainStep >= 12 && m_SideSteps[2] == 0)
+        else if (target == QuestTarget::Ihyeon && VoiceQuestUnlocked() && m_SideSteps[2] == 0)
         {
             m_SideSteps[2] = 1;
             changed = true;
             notification = L"외전 시작 · 기록되지 않은 목소리 · 새로운 발견 두 곳 조사";
         }
-        else if (target == QuestTarget::Ihyeon && m_MainStep >= 12 && m_SideSteps[2] == 2)
+        else if (target == QuestTarget::Ihyeon && VoiceQuestUnlocked() && m_SideSteps[2] == 2)
         {
             m_SideSteps[2] = 3;
             reward = {50, 8, 1};
@@ -688,7 +712,7 @@ namespace echo
         std::vector<QuestEntry> entries;
         if (category == 0)
         {
-            for (int chapter = 0; chapter < 5; ++chapter)
+            for (int chapter = 0; chapter < ChapterCount; ++chapter)
             {
                 QuestEntry entry;
                 const int begin = ChapterEnds[chapter];
@@ -699,12 +723,13 @@ namespace echo
                 entry.required = end - begin;
                 entry.progress = std::clamp(m_MainStep - begin, 0, entry.required);
                 entry.complete = m_MainStep >= end;
+                entry.rewardClaimed = chapter < m_RewardedMainChapters;
                 entry.rewardXP = ChapterXP[chapter];
                 entry.rewardFragments = ChapterFragments[chapter];
                 entry.rewardCores = ChapterCores[chapter];
                 if (entry.complete)
                 {
-                    entry.objective = L"완료 · 보상을 받았습니다.";
+                    entry.objective = L"완료 · 이 장의 목표를 모두 마쳤습니다.";
                     entry.detail = L"이 장에서 확인한 사실과 선택은 저장됩니다.";
                     if (chapter == 0)
                     {
@@ -791,12 +816,13 @@ namespace echo
             voice.required = 3;
             voice.complete = m_SideSteps[2] == 3;
             voice.realm = 0;
-            voice.target = m_MainStep >= 12 ? QuestTarget::Ihyeon : QuestTarget::None;
+            const bool voiceUnlocked = VoiceQuestUnlocked();
+            voice.target = voiceUnlocked ? QuestTarget::Ihyeon : QuestTarget::None;
             voice.rewardXP = 50;
             voice.rewardFragments = 8;
             voice.rewardCores = 1;
             voice.objective =
-                m_MainStep < 12       ? L"메인 4장을 마친 뒤 이현과 이야기하기"
+                !voiceUnlocked        ? L"메인 4장을 마친 뒤 이현과 이야기하기"
                 : m_SideSteps[2] == 0 ? L"이현에게 설명되지 않은 잔향 묻기"
                 : m_SideSteps[2] == 1
                     ? L"새로운 기록 조사 · " + std::to_wstring(m_VoiceDiscoveries) + L" / 2"
@@ -871,6 +897,21 @@ namespace echo
         return entry;
     }
 
+    bool QuestState::CanRestartMain() const
+    {
+        return m_MainStep > 0;
+    }
+
+    void QuestState::RestartMain()
+    {
+        m_MainStep = 0;
+        m_IntroChoice = -1;
+        m_PolicyChoice = -1;
+        m_EndingChoice = -1;
+        m_LinksDisabled = false;
+        notification.clear();
+    }
+
     bool QuestState::ClaimDaily(size_t index, QuestReward& reward)
     {
         reward = QuestReward();
@@ -922,6 +963,8 @@ namespace echo
     bool QuestState::Valid() const
     {
         if (m_MainStep < 0 || m_MainStep > MainStepCount || !ValidDay(m_Day)
+            || m_RewardedMainChapters < CompletedMainChapters(m_MainStep)
+            || m_RewardedMainChapters > ChapterCount
             || !std::isfinite(m_CollabSeconds) || m_CollabSeconds < 0.0 || m_CollabSeconds > 20.0
             || m_VoiceDiscoveries < 0 || m_VoiceDiscoveries > 2 || (m_Realm != 0 && m_Realm != 1)
             || !ValidCounter(m_KnownKills) || !ValidCounter(m_KnownBosses)
@@ -956,13 +999,15 @@ namespace echo
             || (m_SideSteps[2] == 0 && m_VoiceDiscoveries != 0)
             || (m_SideSteps[2] == 1 && m_VoiceDiscoveries >= 2)
             || (m_SideSteps[2] >= 2 && m_VoiceDiscoveries != 2)
-            || (m_SideSteps[1] > 0 && m_KnownDeaths == 0) || (m_SideSteps[2] > 0 && m_MainStep < 12)
+            || (m_SideSteps[1] > 0 && m_KnownDeaths == 0)
+            || (m_SideSteps[2] > 0 && !VoiceQuestUnlocked())
             || (m_MainStep >= 11 && m_KnownBosses == 0))
         {
             return false;
         }
         if (!m_MetricsInitialized
-            && (m_MainStep != 0 || m_SideSteps != std::array<int, 3>{} || m_KnownKills != 0
+            && (m_MainStep != 0 || m_RewardedMainChapters != 0
+                || m_SideSteps != std::array<int, 3>{} || m_KnownKills != 0
                 || m_KnownBosses != 0 || m_KnownDiscoveries != 0 || m_KnownDeaths != 0))
         {
             return false;
@@ -974,9 +1019,16 @@ namespace echo
 
     void QuestState::Write(std::ostream& output) const
     {
-        output << "QUESTS 1\n"
+        // Legacy saves can infer the reward history until the story is replayed.
+        const bool needsRewardHistory = m_RewardedMainChapters > CompletedMainChapters(m_MainStep);
+        output << "QUESTS " << (needsRewardHistory ? 2 : 1) << '\n'
                << m_MainStep << ' ' << m_IntroChoice << ' ' << m_PolicyChoice << ' '
-               << m_EndingChoice << ' ' << (m_LinksDisabled ? 1 : 0) << '\n';
+               << m_EndingChoice << ' ' << (m_LinksDisabled ? 1 : 0);
+        if (needsRewardHistory)
+        {
+            output << ' ' << m_RewardedMainChapters;
+        }
+        output << '\n';
         output << m_SideSteps[0] << ' ' << m_SideSteps[1] << ' ' << m_SideSteps[2] << ' '
                << std::setprecision(17) << m_CollabSeconds << ' ' << m_VoiceDiscoveries << '\n';
         output << m_Day;
@@ -1001,11 +1053,22 @@ namespace echo
         int version = 0;
         int links = 0;
         int initialized = 0;
-        if (!(input >> token >> version) || token != "QUESTS" || version != 1
+        if (!(input >> token >> version) || token != "QUESTS" || (version != 1 && version != 2)
             || !(input >> candidate.m_MainStep >> candidate.m_IntroChoice
                  >> candidate.m_PolicyChoice >> candidate.m_EndingChoice >> links)
-            || (links != 0 && links != 1)
-            || !(input >> candidate.m_SideSteps[0] >> candidate.m_SideSteps[1]
+            || (links != 0 && links != 1))
+        {
+            return false;
+        }
+        if (version == 1)
+        {
+            candidate.m_RewardedMainChapters = CompletedMainChapters(candidate.m_MainStep);
+        }
+        else if (!(input >> candidate.m_RewardedMainChapters))
+        {
+            return false;
+        }
+        if (!(input >> candidate.m_SideSteps[0] >> candidate.m_SideSteps[1]
                  >> candidate.m_SideSteps[2] >> candidate.m_CollabSeconds
                  >> candidate.m_VoiceDiscoveries >> candidate.m_Day))
         {

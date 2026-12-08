@@ -802,9 +802,27 @@ namespace
         }
         if (view.questsOpen)
         {
+            if (view.questRestartPending)
+            {
+                if (key == '\r')
+                {
+                    view.questRestartPending = false;
+                    view.questsOpen = false;
+                    state->RestartMainQuest();
+                }
+                else if (key == 27)
+                {
+                    view.questRestartPending = false;
+                }
+                return;
+            }
             if (key >= '1' && key <= '3')
             {
                 view.questTab = key - '1';
+            }
+            else if (key == 't' && view.questTab == 0 && state->quests.CanRestartMain())
+            {
+                view.questRestartPending = true;
             }
             else if (key == 'f' && view.questTab == 2)
             {
@@ -923,6 +941,7 @@ namespace
             CancelQuestScene();
             view.questsOpen = true;
             view.questTab = 0;
+            view.questRestartPending = false;
             view.dialogueOpen = false;
             view.journalOpen = false;
             view.helpOpen = false;

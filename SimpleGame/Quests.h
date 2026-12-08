@@ -82,6 +82,7 @@ namespace echo
         int required = 1;
         bool complete = false;
         bool claimable = false;
+        bool rewardClaimed = false;
         int rewardXP = 0;
         int rewardFragments = 0;
         int rewardCores = 0;
@@ -97,6 +98,8 @@ namespace echo
         bool Update(const QuestMetrics& metrics, QuestReward& reward);
         std::vector<QuestEntry> Entries(int category) const;
         QuestEntry Tracked() const;
+        bool CanRestartMain() const;
+        void RestartMain();
         bool ClaimDaily(size_t index, QuestReward& reward);
         void Write(std::ostream& output) const;
         bool Read(std::istream& input);
@@ -107,6 +110,7 @@ namespace echo
 
     private:
         int m_MainStep = 0;
+        int m_RewardedMainChapters = 0;
         int m_IntroChoice = -1;
         int m_PolicyChoice = -1;
         int m_EndingChoice = -1;
@@ -127,6 +131,7 @@ namespace echo
         QuestScene MainScene() const;
         QuestScene SideScene(QuestTarget target) const;
         bool IsMainTarget(QuestTarget target) const;
+        bool VoiceQuestUnlocked() const;
         bool Valid() const;
     };
 } // namespace echo

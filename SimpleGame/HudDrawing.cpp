@@ -122,6 +122,11 @@ namespace prototype
 
     std::wstring SceneDrawing::QuestRewardText(const echo::QuestEntry& entry)
     {
+        if (entry.rewardClaimed)
+        {
+            return L"장 보상 수령 완료";
+        }
+
         std::wstring result;
 
         if (entry.rewardXP > 0)
@@ -146,6 +151,17 @@ namespace prototype
 
     void SceneDrawing::QuestJournal()
     {
+        draw->Rect(0, 0, 1440, 900, C(0x020813, .74f));
+        if (view->questRestartPending)
+        {
+            Panel(390, 318, 660, 230, .99f);
+            Label(426, 346, L"메인 퀘스트를 처음부터 시작할까요?", 24, C(0xE6EEE8), 600);
+            Label(426, 397, L"메인 퀘스트 진행과 선택이 첫 장으로 돌아갑니다.", 15, C(0xCBD9DF));
+            Label(426, 429, L"장 보상은 각 장을 처음 완료할 때 한 번 받습니다.", 15, C(0xCBD9DF));
+            Label(426, 494, L"[ENTER] 다시 시작     [ESC] 취소", 16, C(0xEAD39E), 600);
+            return;
+        }
+
         const int tab = std::clamp(view->questTab, 0, 2);
         const auto entries = game->quests.Entries(tab);
         const auto tracked = game->quests.Tracked();
@@ -154,7 +170,6 @@ namespace prototype
         const std::wstring date = std::to_wstring(today / 10000) + L"."
                                   + std::to_wstring((today / 100) % 100) + L"."
                                   + std::to_wstring(today % 100);
-        draw->Rect(0, 0, 1440, 900, C(0x020813, .74f));
         Panel(230, 115, 980, 690, .99f);
         Label(265, 140, L"우리의 여정을 따라", 28, C(0xE6EEE8), 600);
         Label(265,
@@ -197,12 +212,16 @@ namespace prototype
             QuestText(861, top + 60, QuestRewardText(entry), 10, C(0xBDAC8E), 29.0, 1);
         }
 
-        Label(265,
-              732,
-              tab == 2 ? L"[F] 받을 수 있는 일일 보상 받기"
-                       : L"목표의 인물과 대화하거나 장소를 조사하면 진행과 보상이 기록됩니다.",
-              13,
-              C(0xC9B993));
+        const wchar_t* hint = L"목표의 인물과 대화하거나 장소를 조사하면 진행과 보상이 기록됩니다.";
+        if (tab == 2)
+        {
+            hint = L"[F] 받을 수 있는 일일 보상 받기";
+        }
+        else if (tab == 0 && game->quests.CanRestartMain())
+        {
+            hint = L"[T] 메인 퀘스트 처음부터 시작";
+        }
+        Label(265, 732, hint, 13, C(0xC9B993));
         Label(265, 767, L"[1 / 2 / 3] 분류 선택     [K / ESC] 여정으로 돌아가기", 13, C(0x93B5AE));
     }
 

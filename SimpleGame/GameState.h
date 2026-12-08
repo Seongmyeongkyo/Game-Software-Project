@@ -58,6 +58,7 @@ namespace echo
         bool Discover(int realm, int cx, int cy);
         bool HasDiscovery(int realm, int cx, int cy) const;
         bool CompleteQuest(QuestTarget target, int choice = -1);
+        bool RestartMainQuest();
         bool ClaimDailyQuest(size_t index);
         bool Save();
         bool Load();

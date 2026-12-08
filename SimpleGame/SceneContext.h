@@ -22,6 +22,7 @@ namespace prototype
         bool helpOpen = false;
         bool questsOpen = false;
         int questTab = 0;
+        bool questRestartPending = false;
         bool mapOpen = false;
         bool mapMonsters = false;
         size_t mapSelection = 0;

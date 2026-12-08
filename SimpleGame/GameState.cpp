@@ -615,6 +615,31 @@ namespace echo
         return completed;
     }
 
+    bool GameState::RestartMainQuest()
+    {
+        if (!quests.CanRestartMain())
+        {
+            return false;
+        }
+
+        QuestState previous = quests;
+        quests.RestartMain();
+        if (!Save())
+        {
+            quests = std::move(previous);
+            message = L"메인 퀘스트 재시작을 저장하지 못해 이전 진행을 유지했습니다.";
+            return false;
+        }
+
+        message = L"메인 퀘스트를 처음부터 시작합니다 · ";
+        if (realm == 1)
+        {
+            message += L"[TAB] 현실로 돌아가기 · ";
+        }
+        message += quests.Tracked().objective;
+        return true;
+    }
+
     bool GameState::ClaimDailyQuest(size_t index)
     {
         const bool refreshed = UpdateQuests(0.0);

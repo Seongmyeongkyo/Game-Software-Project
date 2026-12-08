@@ -50,6 +50,74 @@ namespace
         return output.str();
     }
 
+    void MainQuestReplayBehavior()
+    {
+        using echo::QuestTarget;
+        echo::QuestMetrics metrics;
+        metrics.today = 20261208;
+        echo::QuestReward reward;
+        const auto finishFirstChapter = [&](echo::QuestState& quests, int choice)
+        {
+            metrics.realm = 0;
+            quests.Update(metrics, reward);
+            Check(quests.Complete(QuestTarget::Mion, -1, reward), "First main scene with Mion");
+            Check(quests.Complete(QuestTarget::Sea, choice, reward), "Main choice with Sea");
+            metrics.realm = 1;
+            quests.Update(metrics, reward);
+            Check(quests.Complete(QuestTarget::Signal, -1, reward), "First main chapter ends");
+        };
+
+        echo::QuestState partial;
+        Check(!partial.CanRestartMain(), "Initial main chapter does not need a restart");
+        metrics.realm = 0;
+        partial.Update(metrics, reward);
+        Check(partial.Complete(QuestTarget::Mion, -1, reward), "Partial main progress");
+        partial.RestartMain();
+        finishFirstChapter(partial, 0);
+        Check(reward.xp == 25 && reward.fragments == 4,
+              "A chapter first completed after a reset still awards its reward");
+
+        std::istringstream legacy("QUESTS 1\n"
+                                  "16 0 1 0 1\n"
+                                  "3 3 2 20 2\n"
+                                  "20261208 1 5 1 1 1 0\n"
+                                  "1 1 5 1 2 1\n"
+                                  "QUEST_END\n");
+        echo::QuestState completed;
+        Check(completed.Read(legacy) && completed.EpisodeFinished() && completed.LinksDisabled(),
+              "Completed legacy quest data opens before a restart");
+        completed.RestartMain();
+        Check(completed.Tracked().target == QuestTarget::Mion && !completed.LinksDisabled()
+                  && !completed.EpisodeFinished(),
+              "Restart returns to Mion and clears main story flags");
+
+        echo::QuestState restored;
+        std::istringstream restarted(QuestData(completed));
+        Check(restored.Read(restarted) && restored.Tracked().target == QuestTarget::Mion
+                  && !restored.CanRestartMain(),
+              "Restart with preserved side quests and chapter rewards survives reload");
+        Check(restored.Entries(1)[2].progress == 2 && restored.GroveDecorated(),
+              "In-progress and completed side quests survive main restart");
+        Check(!restored.ClaimDaily(0, reward) && restored.Entries(2)[2].claimable,
+              "Daily progress and claimed flags survive main restart");
+
+        metrics.kills = 5;
+        metrics.bosses = 1;
+        metrics.discoveries = 2;
+        metrics.deaths = 1;
+        metrics.realm = 0;
+        restored.Update(metrics, reward);
+        Check(restored.Complete(QuestTarget::Ihyeon, -1, reward) && reward.xp == 50,
+              "An unlocked side quest can finish during the main replay");
+        finishFirstChapter(restored, 1);
+        const auto replayed = restored.Entries(0).front();
+        Check(replayed.complete && replayed.rewardClaimed
+                  && replayed.detail.find(L"세아의 마음") != std::wstring::npos,
+              "Replaying a chapter records the newly chosen dialogue option");
+        Check(reward.xp == 0 && reward.fragments == 0 && reward.cores == 0,
+              "Previously rewarded chapters give no duplicate rewards after reload");
+    }
+
     struct LifetimeActor : Actor
     {
         LifetimeActor(std::string name, int& updates, int& destroyed)
@@ -560,6 +628,7 @@ int main()
         LevelBehavior(state, view);
         EntityBehavior(state, view);
         ResidentBehavior();
+        MainQuestReplayBehavior();
         echo::QuestState restored;
         std::istringstream serialized(QuestData(state.quests));
         Check(restored.Read(serialized), "Existing quest serialization readable");
