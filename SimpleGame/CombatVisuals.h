@@ -23,8 +23,5 @@ namespace combat_visuals
 
     void DrawTelegraph(Renderer& renderer, const echo::Monster& monster, Vec2 foot);
 
-    void DrawHud(Renderer& renderer,
-                 const echo::CombatWorld& combat,
-                 double playerX,
-                 double playerY);
+    void DrawHud(Renderer& renderer, const echo::CombatWorld& combat);
 } // namespace combat_visuals

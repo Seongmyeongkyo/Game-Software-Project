@@ -17,23 +17,20 @@ namespace prototype
     {
         const auto& view = context.view;
         const bool cinematic = view.dialogueOpen && view.dialogue.CinematicActive();
+        const bool panelOpen = view.dialogueOpen || view.questsOpen || view.mapOpen
+                               || view.journalOpen || view.helpOpen || view.shopNpc != 0;
         switch (m_Element)
         {
         case ScreenElement::Hud:
-            SetContentVisible(!cinematic);
-            break;
         case ScreenElement::Minimap:
-            SetContentVisible(!cinematic && !view.mapOpen);
+        case ScreenElement::QuestTracker:
+            SetContentVisible(!panelOpen);
             break;
         case ScreenElement::AreaMap:
             SetContentVisible(!cinematic && view.mapOpen);
             break;
-        case ScreenElement::QuestTracker:
-            SetContentVisible(!view.dialogueOpen && !view.journalOpen && !view.helpOpen
-                              && !view.questsOpen && !view.mapOpen && !view.shopNpc);
-            break;
         case ScreenElement::CombatHud:
-            SetContentVisible(!cinematic && context.state.realm == 1);
+            SetContentVisible(!panelOpen && context.state.realm == 1);
             break;
         case ScreenElement::DeathFlash:
             SetContentVisible(!cinematic && view.deathFlash > 0);
@@ -72,10 +69,7 @@ namespace prototype
             drawing.AreaMap();
             break;
         case ScreenElement::CombatHud:
-            combat_visuals::DrawHud(context.renderer,
-                                    context.state.combat,
-                                    context.state.x,
-                                    context.state.y);
+            combat_visuals::DrawHud(context.renderer, context.state.combat);
             break;
         case ScreenElement::DeathFlash:
             context.renderer.Rect(0,
@@ -88,7 +82,8 @@ namespace prototype
             drawing.QuestJournal();
             break;
         case ScreenElement::Dialogue:
-            narrative::Draw(context.renderer, context.view.dialogue, context.view.time);
+            narrative::Draw(context.renderer, context.view.dialogue, context.view.time,
+                            context.state.realm == 1);
             break;
         case ScreenElement::Journal:
             drawing.JournalPanel();

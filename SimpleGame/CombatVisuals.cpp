@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CombatVisuals.h"
+#include "InterfaceStyle.h"
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -38,13 +39,6 @@ namespace combat_visuals
                   float thickness = 1.5f)
         {
             renderer.Ring(center, rx, ry, thickness, color);
-        }
-
-        void Panel(Renderer& renderer, float x, float y, float width, float height)
-        {
-            renderer.RoundedRect(x, y + 4.0f, width, height, 12.0f, C(0x000710, .25f));
-            renderer.RoundedRect(x, y, width, height, 12.0f, C(0x101D2D, .96f));
-            renderer.Rect(x + 14.0f, y, width - 28.0f, 1.0f, C(0x7699AF, .25f));
         }
 
         void Text(Renderer& renderer,
@@ -230,15 +224,16 @@ namespace combat_visuals
                         const std::wstring& cost,
                         bool affordable)
         {
-            renderer.RoundedRect(47.0f, y, 220.0f, 47.0f, 6.0f, C(0x1A2B3C));
+            const auto& theme = ui::ForRealm(true);
+            ui::Field(renderer, theme, 47.0f, y, 220.0f, 47.0f, affordable);
             Text(renderer,
                  58.0f,
                  y + 6.0f,
                  title,
                  13.0f,
-                 affordable ? C(0xBCEBD8) : C(0x93A7B8),
+                 C(affordable ? theme.accent : theme.text),
                  600);
-            Text(renderer, 58.0f, y + 27.0f, cost, 11.0f, affordable ? C(0xD9C596) : C(0x70899B));
+            Text(renderer, 58.0f, y + 27.0f, cost, 11.0f, C(theme.muted));
         }
     } // namespace
 
@@ -583,11 +578,9 @@ namespace combat_visuals
         Ring(renderer, foot, radiusX * progress, radiusY * progress, C(0xED91AA, .55f), 2.0f);
     }
 
-    void DrawHud(Renderer& renderer,
-                 const echo::CombatWorld& combat,
-                 double playerX,
-                 double playerY)
+    void DrawHud(Renderer& renderer, const echo::CombatWorld& combat)
     {
+        const auto& theme = ui::ForRealm(true);
         const echo::CombatStats stats = combat.Stats();
         const echo::Growth& growth = combat.growth;
         const int required = combat.RequiredXP();
@@ -596,68 +589,60 @@ namespace combat_visuals
         const float experienceFraction =
             std::clamp(static_cast<float>(growth.xp) / std::max(1, required), 0.0f, 1.0f);
 
-        Panel(renderer, 315.0f, 100.0f, 810.0f, 100.0f);
+        ui::Frame(renderer, theme, 372, 102, 696, 91);
         Text(renderer,
-             334.0f,
-             113.0f,
+             392.0f,
+             110.0f,
              L"공명 Lv." + std::to_wstring(growth.level),
-             21.0f,
-             C(0xA7E6D7),
+             19.0f,
+             C(theme.accent),
              600);
         const float ready =
             std::clamp(1.0f - combat.shotCooldown / std::max(.01f, stats.cooldown), 0.0f, 1.0f);
-        renderer.Rect(335.0f, 143.0f, 135.0f, 3.0f, C(0x273B4C));
-        renderer.Rect(335.0f, 143.0f, 135.0f * ready, 3.0f, C(0xA7E6D7));
+        ui::Meter(renderer, theme, 393, 138, 120, 4, ready, theme.accent);
         Text(renderer,
-             503.0f,
+             549.0f,
              114.0f,
              L"생명  " + Fixed(combat.health, 0) + L" / " + Fixed(stats.maxHealth, 0),
-             12.0f);
-        renderer.RoundedRect(503.0f, 139.0f, 235.0f, 5.0f, 2.0f, C(0x273B4C));
-        renderer.RoundedRect(503.0f,
-                             139.0f,
-                             235.0f * healthFraction,
-                             5.0f,
-                             2.0f,
-                             C(healthFraction < .25f ? 0xE494A2 : 0x94DAC3));
+             13.0f, C(theme.text), 600);
+        ui::Meter(renderer, theme, 549, 138, 193, 4, healthFraction,
+                  healthFraction < .25f ? 0xF896A9 : theme.accent);
         Text(renderer,
-             762.0f,
+             780.0f,
              114.0f,
              L"경험  " + std::to_wstring(growth.xp) + L" / " + std::to_wstring(required),
-             12.0f);
-        renderer.RoundedRect(762.0f, 139.0f, 340.0f, 5.0f, 2.0f, C(0x273B4C));
-        renderer.RoundedRect(762.0f, 139.0f, 340.0f * experienceFraction, 5.0f, 2.0f, C(0xB8B3E6));
+             13.0f, C(theme.text), 600);
+        ui::Meter(renderer, theme, 780, 138, 267, 4, experienceFraction, theme.signal);
+        ui::Rule(renderer, theme, 392, 151, 655);
         Text(renderer,
-             334.0f,
-             153.0f,
+             392.0f,
+             163.0f,
              L"잔향탄 " + Fixed(stats.damage, 0) + L"  ·  재사용 " + Fixed(stats.cooldown, 2)
                  + L"초  ·  사거리 " + Fixed(stats.range),
              12.0f,
-             C(0xAFC6D1));
+             C(theme.muted));
         Text(renderer,
-             334.0f,
-             178.0f,
-             L"푸른 지면 경계 = 자동 공격 사거리    Q 유지  보호",
+             730.0f,
+             164.0f,
+             L"지면 경계 · 자동 공격 사거리",
              11.0f,
-             C(0x819FB0));
-
+             C(theme.signal));
         Text(renderer,
-             847.0f,
-             162.0f,
-             L"위험도 " + std::to_wstring(combat.DangerAt(playerX, playerY)) + L"  ·  처치 "
-                 + std::to_wstring(growth.kills),
-             12.0f,
-             C(0xCBB8B7));
+             932.0f,
+             163.0f,
+             L"처치 " + std::to_wstring(growth.kills),
+             12.0f, C(theme.muted));
 
-        Panel(renderer, 32.0f, 377.0f, 250.0f, 267.0f);
-        Text(renderer, 49.0f, 391.0f, L"잔향을 나의 힘으로", 16.0f, C(0xC8E8DF), 600);
+        ui::Frame(renderer, theme, 32, 377, 250, 267);
+        Text(renderer, 49.0f, 391.0f, L"공명 조율", 16.0f, C(theme.accent), 600);
+        ui::Rule(renderer, theme, 49, 416, 216);
         Text(renderer,
              49.0f,
              421.0f,
              L"기억 파편 " + std::to_wstring(growth.fragments) + L"  /  공명핵 "
                  + std::to_wstring(growth.cores),
              12.0f,
-             C(0xCFBD9D));
+             C(theme.signal));
 
         const int focusCost = combat.UpgradeCost(1);
         const int magnetCost = combat.UpgradeCost(2);
@@ -688,6 +673,6 @@ namespace combat_visuals
              619.0f,
              L"자동 줍기 반경  " + Fixed(stats.pickupRadius),
              11.0f,
-             C(0x7E9BAC));
+             C(theme.muted));
     }
 } // namespace combat_visuals

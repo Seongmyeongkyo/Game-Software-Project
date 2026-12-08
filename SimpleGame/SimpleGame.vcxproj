@@ -191,6 +191,7 @@
     <ClInclude Include="ActorCollection.h" />
     <ClInclude Include="WorldLayout.h" />
     <ClInclude Include="SceneDrawing.h" />
+    <ClInclude Include="InterfaceStyle.h" />
     <ClInclude Include="WorldActors.h" />
     <ClInclude Include="ScreenActor.h" />
     <ClInclude Include="Level.h" />
@@ -221,6 +222,7 @@
     <ClCompile Include="SceneGraph.cpp" />
     <ClCompile Include="WorldDrawing.cpp" />
     <ClCompile Include="HudDrawing.cpp" />
+    <ClCompile Include="InterfaceStyle.cpp" />
     <ClCompile Include="AreaMap.cpp" />
     <ClCompile Include="WorldActors.cpp" />
     <ClCompile Include="ScreenActor.cpp" />

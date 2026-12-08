@@ -124,20 +124,6 @@ namespace prototype
         draw->Line(ct, bt, 1, Tint(color, 1.3f));
     }
 
-    void SceneDrawing::Panel(float x, float y, float w, float h, float opacity)
-    {
-        draw->RoundedRect(x, y + 4, w, h, 12, C(0x000710, .22f));
-        draw->RoundedRect(x, y, w, h, 12, C(0x101D2D, opacity));
-        draw->Rect(x + 14, y, w - 28, 1, C(0x7699AF, .22f));
-    }
-
-    void SceneDrawing::KeyCap(float x, float y, const std::wstring& key, const std::wstring& name)
-    {
-        draw->RoundedRect(x, y, 30, 27, 5, C(0x23374A));
-        Label(x + 8, y + 3, key, 13, C(0xD3E2E9), 600);
-        Label(x + 39, y + 3, name, 13, C(0x9FB3C0));
-    }
-
     void SceneDrawing::PlayerAvatar(Vec2 p, Color coat)
     {
         const Color skin = C(0xF0C4AA);

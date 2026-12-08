@@ -37,7 +37,7 @@ namespace prototype
                  float height,
                  Color color,
                  float base = 0);
-        void Panel(float x, float y, float w, float h, float opacity = .93f);
+        void Panel(float x, float y, float w, float h, float opacity = .90f);
         void KeyCap(float x, float y, const std::wstring& key, const std::wstring& name);
         void PlayerAvatar(Vec2 p, Color coat);
         void SeaAvatar(Vec2 p);

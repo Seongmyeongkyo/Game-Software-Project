@@ -78,6 +78,6 @@ namespace narrative
         void StartPage();
     };
 
-    void Draw(Renderer& renderer, const DialogueState& state, double time);
+    void Draw(Renderer& renderer, const DialogueState& state, double time, bool lumia);
     void DrawShopkeeperPortrait(Renderer& renderer, const echo::Npc& npc, double time);
 } // namespace narrative

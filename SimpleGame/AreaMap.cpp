@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "AreaMap.h"
+#include "InterfaceStyle.h"
 #include "SceneDrawing.h"
 #include "SceneGraph.h"
 #include "WorldActors.h"
@@ -193,17 +194,22 @@ namespace prototype
             }
         }
 
-        void DrawTerrain(Renderer& draw, const MapProjection& map)
+        void DrawTerrain(Renderer& draw, const MapProjection& map, const ui::Theme& theme,
+                         double time)
         {
             const double left = map.game.x - map.range;
             const double right = map.game.x + map.range;
             const double top = map.game.y - map.range;
             const double bottom = map.game.y + map.range;
-            draw.Polygon({map.Project(left, top),
-                          map.Project(right, top),
-                          map.Project(right, bottom),
-                          map.Project(left, bottom)},
-                         C(0x192D3D));
+            const std::array<Vec2, 4> corners = {map.Project(left, top), map.Project(right, top),
+                                                 map.Project(right, bottom), map.Project(left, bottom)};
+            draw.Polygon({corners[0], corners[1], corners[2], corners[3]},
+                         C(theme.selected, .78f));
+            for (size_t i = 0; i < corners.size(); ++i)
+            {
+                draw.Line(corners[i], corners[(i + 1) % corners.size()], 1,
+                          C(theme.signal, .66f));
+            }
 
             auto roads = [&](double low, double high, double start, double end, bool constantX)
             {
@@ -218,7 +224,8 @@ namespace prototype
                                 constantX ? map.Project(road, first) : map.Project(first, road);
                             const auto b =
                                 constantX ? map.Project(road, last) : map.Project(last, road);
-                            draw.Line(a, b, map.range == MinimapRange ? 1.f : 2.f, C(0x38566D));
+                            draw.Line(a, b, map.range == MinimapRange ? 1.f : 1.5f,
+                                      C(theme.signal, theme.hologram ? .36f : .27f));
                         }
                     };
                     if (map.game.realm == 0 && road == 0)
@@ -234,6 +241,15 @@ namespace prototype
             };
             roads(left, right, top, bottom, true);
             roads(top, bottom, left, right, false);
+            if (theme.hologram)
+            {
+                const double phase = std::fmod(time * .24, 1.0);
+                const double scan = left + phase * (right - left);
+                const Vec2 a = map.Project(scan, top);
+                const Vec2 b = map.Project(scan, bottom);
+                draw.Line(a, b, 5, C(theme.accent, .12f));
+                draw.Line(a, b, 1, C(theme.accent, .62f));
+            }
         }
 
         void DrawWaypoints(Renderer& draw, const MapProjection& map, const SceneGraph& graph)
@@ -350,10 +366,12 @@ namespace prototype
     void SceneDrawing::Minimap()
     {
         const MapProjection map{*game, MinimapRange, {1286, 632}, 105, 61};
+        const auto& theme = ui::ForRealm(game->realm == 1);
         Panel(1164, 530, 244, 276);
-        Label(1181, 544, L"주변 지도", 14, C(0xDCE6E9), 600);
-        Label(1293, 545, L"[M] 지역 지도", 12, C(0xAFC2D0));
-        DrawTerrain(*draw, map);
+        Label(1181, 544, L"주변 지도", 14, C(theme.text), 600);
+        Label(1293, 545, L"[M] 지역 지도", 12, C(theme.accent));
+        ui::Rule(*draw, theme, 1180, 567, 212);
+        DrawTerrain(*draw, map, theme, view->time);
         DrawWaypoints(*draw, map, *graph);
         const auto monsters = CollectContacts(*game, map.range, true, graph);
         const auto npcs = CollectContacts(*game, map.range, false);
@@ -365,27 +383,29 @@ namespace prototype
         {
             DrawContact(*draw, map, npc, 3.5f);
         }
-        draw->Ring(map.center, 5, 5, 1.5f, C(0xE6FAF7));
+        draw->Ring(map.center, 5, 5, 1.5f, C(theme.text));
         Label(1181,
               709,
               L"NPC " + std::to_wstring(npcs.size()) + L"  ·  몬스터 "
                   + std::to_wstring(monsters.size()),
               13,
-              C(0xD8E4E8));
+              C(theme.text));
+        ui::Rule(*draw, theme, 1180, 733, 212);
         DrawLegend(*draw, 1186, 741);
-        Label(1181, 774, L"플레이어 중심 ±12칸", 11, C(0x9AB2C1));
+        Label(1181, 774, L"플레이어 중심 ±12칸", 11, C(theme.muted));
     }
 
     void SceneDrawing::AreaMap()
     {
         const MapProjection map{*game, AreaMapRange, {515, 446}, 302, 174};
-        draw->Rect(0, 0, 1440, 900, C(0x020813, .64f));
-        Panel(166, 122, 1108, 650, .99f);
+        const auto& theme = ui::ForRealm(game->realm == 1);
+        ui::Scrim(*draw, theme, .56f);
+        Panel(166, 122, 1108, 650, .95f);
         Label(196,
               147,
               game->realm == 1 ? L"루미아 지역 지도" : L"현실 도시 지역 지도",
               26,
-              C(0xE4EEE9),
+              C(theme.text),
               700);
         std::wstring bounds = L"플레이어 중심 좌우·상하 ±24칸";
         if (game->realm == 1)
@@ -393,9 +413,10 @@ namespace prototype
             bounds +=
                 L"  ·  현재 위험도 " + std::to_wstring(game->combat.DangerAt(game->x, game->y));
         }
-        Label(198, 194, bounds, 14, C(0xAFC2D0));
-        Label(1108, 155, L"[M / ESC] 닫기", 14, C(0xAFC2D0));
-        DrawTerrain(*draw, map);
+        Label(198, 194, bounds, 14, C(theme.muted));
+        Label(1108, 155, L"[M / ESC] 닫기", 14, C(theme.accent));
+        ui::Field(*draw, theme, 196, 229, 638, 423);
+        DrawTerrain(*draw, map, theme, view->time);
         DrawWaypoints(*draw, map, *graph);
         auto npcs = CollectContacts(*game, map.range, false);
         auto monsters = CollectContacts(*game, map.range, true);
@@ -407,27 +428,29 @@ namespace prototype
         {
             DrawContact(*draw, map, npc, 5);
         }
-        draw->Ring(map.center, 7, 7, 2, C(0xE6FAF7));
+        draw->Ring(map.center, 7, 7, 2, C(theme.text));
         DrawLegend(*draw, 210, 665);
 
-        Panel(848, 206, 393, 511);
+        ui::Field(*draw, theme, 848, 206, 393, 511);
+        ui::Field(*draw, theme, 864, 216, 164, 32, !view->mapMonsters);
+        ui::Field(*draw, theme, 1040, 216, 185, 32, view->mapMonsters);
         Label(867,
               222,
               L"[1] NPC " + std::to_wstring(npcs.size()),
               15,
-              C(view->mapMonsters ? 0x8CA4B5 : 0xA7F2CB),
+              C(view->mapMonsters ? theme.muted : theme.accent),
               600);
-        Label(1039,
+        Label(1051,
               222,
               L"[2] 몬스터 " + std::to_wstring(monsters.size()),
               15,
-              C(view->mapMonsters ? 0xF2AE94 : 0x8CA4B5),
+              C(view->mapMonsters ? theme.accent : theme.muted),
               600);
 
         auto& contacts = view->mapMonsters ? monsters : npcs;
         if (contacts.empty())
         {
-            Label(869, 272, L"이 범위에 표시할 개체가 없습니다.", 14, C(0xAFC2D0));
+            Label(869, 272, L"이 범위에 표시할 개체가 없습니다.", 14, C(theme.muted));
             return;
         }
         std::stable_sort(contacts.begin(),
@@ -439,7 +462,7 @@ namespace prototype
         const size_t selected = std::min(view->mapSelection, contacts.size() - 1);
         const auto& contact = contacts[selected];
         const auto p = map.Project(contact.x, contact.y);
-        draw->Ring(p, 11, 11, 2, C(0xFFF1BF));
+        draw->Ring(p, 11, 11, 2, C(theme.text));
         DrawContact(*draw, map, contact, 5);
 
         const size_t first = (selected / VisibleRows) * VisibleRows;
@@ -448,31 +471,28 @@ namespace prototype
         {
             const auto& item = contacts[i];
             const float y = 258 + float(i - first) * 55;
-            if (i == selected)
-            {
-                draw->RoundedRect(861, y, 366, 51, 6, C(0x2D4655));
-            }
+            ui::Field(*draw, theme, 861, y, 366, 51, i == selected);
             const auto symbol = ContactSymbol(item);
             DrawSymbol(*draw, {879, y + 15}, symbol, 4, ContactColor(item, symbol));
-            Label(892, y + 4, Name(item), 15, C(0xDDE8EE), 600);
-            Label(877, y + 26, Detail(item), 12, C(0xACC3CF));
+            Label(892, y + 4, Name(item), 15, C(theme.text), 600);
+            Label(877, y + 26, Detail(item), 12, C(theme.muted));
             Label(1150,
                   y + 5,
                   std::to_wstring(int(std::round(std::sqrt(DistanceSquared(*game, item))))) + L"칸",
                   13,
-                  C(0xE4D098));
+                  C(theme.accent));
         }
         Label(869,
               656,
               L"[↑ / ↓] 선택  ·  " + std::to_wstring(selected + 1) + L" / "
                   + std::to_wstring(contacts.size()),
               13,
-              C(0xCFDFE6));
+              C(theme.text));
         Label(869,
               680,
               L"선택 위치  X " + std::to_wstring(std::lround(contact.x)) + L"  Y "
                   + std::to_wstring(std::lround(contact.y)),
               12,
-              C(0xAFC2D0));
+              C(theme.muted));
     }
 } // namespace prototype

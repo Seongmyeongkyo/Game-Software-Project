@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Dialogue.h"
+#include "InterfaceStyle.h"
 #include "NpcWorld.h"
 #include "Renderer.h"
 #include <algorithm>
@@ -262,6 +263,7 @@ namespace
     }
 
     void Portrait(Renderer& renderer,
+                  const ui::Theme& theme,
                   const std::wstring& asset,
                   const std::wstring& title,
                   float x,
@@ -274,18 +276,19 @@ namespace
         const float slide = (1.0f - arrival) * (x < 720.0f ? -24.0f : 24.0f);
         const float left = x + slide;
         const float breath = static_cast<float>(std::sin(time * 1.65 + x * .003) * 1.6);
-        renderer.RoundedRect(left, 335, 230, 410, 14, C(0x0A1829, .88f * arrival));
-        renderer.RoundedRect(left + 8, 343, 214, 394, 10, C(0x243B4C, .42f * arrival));
+        ui::Frame(renderer, theme, left, 335, 230, 410, .84f * arrival,
+                  arrival * (speaking ? 1.0f : .50f));
 
-        for (int index = 0; index < 8; ++index)
+        if (theme.hologram)
         {
-            renderer.Line(Vec2(left + 13, 382.0f + index * 43.0f),
-                          Vec2(left + 217, 348.0f + index * 43.0f),
-                          1.0f,
-                          C(0x91C8CD, .035f * arrival));
+            for (int index = 0; index < 5; ++index)
+            {
+                renderer.Rect(left + 12, 370.0f + index * 65.0f, 206, 1,
+                              C(theme.signal, .09f * arrival));
+            }
         }
 
-        const float alpha = arrival * (speaking ? 1.0f : .70f);
+        const float alpha = arrival * (speaking ? 1.0f : .78f);
 
         if (!renderer.Image(asset,
                             left + 4,
@@ -302,13 +305,13 @@ namespace
                        Color(accent.r, accent.g, accent.b, .30f * alpha));
         }
 
-        renderer.Rect(left + 19,
-                      334,
-                      192,
-                      speaking ? 3.0f : 1.0f,
-                      Color(accent.r, accent.g, accent.b, arrival * (speaking ? .95f : .35f)));
-        renderer.RoundedRect(left + 9, 745, 212, 39, 7, C(0x0D1D2C, .95f * arrival));
-        renderer.Text(left + 24, 756, title, 14, Color(accent.r, accent.g, accent.b, arrival), 600);
+        ui::Frame(renderer, theme, left + 9, 754, 212, 34, .94f * arrival, arrival * .65f);
+        if (speaking)
+        {
+            renderer.Rect(left + 23, 768, 4, 7,
+                          Color(accent.r, accent.g, accent.b, arrival));
+        }
+        renderer.Text(left + 37, 761, title, 14, C(theme.text, arrival), 600);
     }
 
     struct CinematicShot
@@ -660,10 +663,12 @@ namespace narrative
 
     void DrawShopkeeperPortrait(Renderer& renderer, const echo::Npc& npc, double time)
     {
-        Portrait(renderer, ResidentPortrait(npc.job), npc.name, 1170, true, time, 1.0f, C(0xE5CFAC));
+        const auto& theme = ui::ForRealm(true);
+        Portrait(renderer, theme, ResidentPortrait(npc.job), npc.name, 1170, true, time, 1.0f,
+                 C(theme.accent));
     }
 
-    void Draw(Renderer& renderer, const DialogueState& state, double time)
+    void Draw(Renderer& renderer, const DialogueState& state, double time, bool lumia)
     {
         if (state.ShouldClose())
         {
@@ -676,21 +681,23 @@ namespace narrative
             return;
         }
 
-        renderer.Rect(0, 0, 1440, 900, C(0x020A15, .64f));
+        const auto& theme = ui::ForRealm(lumia);
+        ui::Scrim(renderer, theme, .55f);
         const float arrival = Ease(static_cast<float>(state.DialogueElapsed() / .28));
         const bool playerSpeaking = state.speaker == Speaker::Player;
         const bool seaCounterpart = state.counterpart == Speaker::Sea;
-        const Color accent =
-            playerSpeaking ? C(0xA9D9E3) : (seaCounterpart ? C(0xD4B4E5) : C(0x9BE4D3));
+        const Color accent = C(playerSpeaking ? theme.signal : theme.accent, arrival);
         Portrait(renderer,
+                 theme,
                  L"Assets/Dialogue/player.png",
                  L"당신",
                  40,
                  playerSpeaking,
                  time,
                  arrival,
-                 C(0xA9D9E3));
+                 C(theme.signal));
         Portrait(renderer,
+                 theme,
                  state.customCounterpart
                      ? state.counterpartImage
                      : (seaCounterpart ? L"Assets/Dialogue/sea.png" : L"Assets/Dialogue/echo.png"),
@@ -707,16 +714,15 @@ namespace narrative
                  !state.customCounterpart && !seaCounterpart);
 
         const float panelY = 610 + (1.0f - arrival) * 14.0f;
-        renderer.RoundedRect(300, panelY + 5, 840, 250, 14, C(0x000711, .35f * arrival));
-        renderer.RoundedRect(300, panelY, 840, 250, 14, C(0x0B1B2B, .98f * arrival));
-        renderer.Rect(321, panelY, 798, 2, Color(accent.r, accent.g, accent.b, .55f * arrival));
-        renderer.Text(328,
+        ui::Frame(renderer, theme, 300, panelY, 840, 250, .96f * arrival, arrival);
+        renderer.Rect(329, panelY + 23, 5, 11, accent);
+        renderer.Text(346,
                       panelY + 18,
                       state.speakerLabel.empty() ? SpeakerName(state.speaker) : state.speakerLabel,
                       16,
                       accent,
                       600);
-        renderer.Rect(329, panelY + 48, 780, 1, C(0x7091A2, .2f * arrival));
+        renderer.Rect(329, panelY + 48, 780, 1, C(theme.outline, .42f * arrival));
         const size_t visibleCharacters = state.VisibleText().size();
         std::wistringstream lines(state.PageText());
         std::wstring line;
@@ -727,7 +733,7 @@ namespace narrative
         {
             const size_t revealed =
                 visibleCharacters > offset ? std::min(line.size(), visibleCharacters - offset) : 0;
-            renderer.Text(329, lineY, line, 20, C(0xE4EEEE, arrival), 400, revealed);
+            renderer.Text(329, lineY, line, 20, C(theme.text, arrival), 400, revealed);
             offset += line.size() + 1;
             lineY += 29;
         }
@@ -742,25 +748,25 @@ namespace narrative
 
         if (choicesReady)
         {
-            renderer.RoundedRect(327, panelY + 199, 380, 32, 6, C(0x203C47));
-            renderer.RoundedRect(719, panelY + 199, 394, 32, 6, C(0x263345));
+            ui::Field(renderer, theme, 327, panelY + 199, 380, 32, true);
+            ui::Field(renderer, theme, 719, panelY + 199, 394, 32, true);
             renderer.Text(
                 341,
                 panelY + 207,
                 L"[1] " + (state.choiceLabels[0].empty() ? L"함께할게" : state.choiceLabels[0]),
                 12,
-                C(0xB7E4D8));
+                C(theme.text));
             renderer.Text(
                 733,
                 panelY + 207,
                 L"[2] "
                     + (state.choiceLabels[1].empty() ? L"이야기를 듣는다" : state.choiceLabels[1]),
                 12,
-                C(0xB8C9D6));
+                C(theme.text));
         }
         else
         {
-            renderer.Text(329, panelY + 207, hint, 12, C(0x8FA9B8));
+            renderer.Text(329, panelY + 207, hint, 12, C(theme.muted, arrival));
         }
 
         if (state.PageCount() > 1)
@@ -770,7 +776,7 @@ namespace narrative
                           std::to_wstring(state.PageIndex() + 1) + L" / "
                               + std::to_wstring(state.PageCount()),
                           11,
-                          C(0x7C9AA9));
+                          C(theme.muted, arrival));
         }
 
         if (state.moment != StoryMoment::None && state.DialogueElapsed() < .45)
