@@ -19,6 +19,7 @@ namespace prototype
         player->Spawn<AttackRangeActor>();
         player->Spawn<GuardActor>();
         Graph().Root().Spawn<ResidentSkillEffectsActor>();
+        Graph().Root().Spawn<BossPulseEffectsActor>();
         for (int index = 0; index < 65; ++index)
         {
             Group("atmosphere")

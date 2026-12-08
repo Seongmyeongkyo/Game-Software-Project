@@ -457,6 +457,7 @@ namespace echo
     void CombatWorld::OnRealmChanged()
     {
         projectiles.clear();
+        bossPulses.clear();
         targetId = 0;
         shotCooldown = 0.0f;
         invulnerability = 0.0f;
@@ -497,6 +498,14 @@ namespace echo
             }
             return outcome;
         }
+
+        for (auto& pulse : bossPulses)
+        {
+            pulse.remaining -= static_cast<float>(dt);
+        }
+        bossPulses.erase(std::remove_if(bossPulses.begin(), bossPulses.end(),
+                                        [](const BossPulse& pulse) { return pulse.remaining <= 0; }),
+                         bossPulses.end());
 
         const size_t originalMonsters = monsters.size();
         EnsureNearbyZones(playerX, playerY);
@@ -675,6 +684,7 @@ namespace echo
                 dirty = true;
                 if (monster.telegraph <= 0.0f)
                 {
+                    bossPulses.push_back({monster.x, monster.y});
                     if (distance < BossPulseRadius)
                     {
                         hurtPlayer(MonsterAttackDamage(monster));
@@ -686,7 +696,7 @@ namespace echo
 
             if (monster.boss && monster.attackTimer <= 0.0f && distance < 4.2)
             {
-                monster.telegraph = 1.1f;
+                monster.telegraph = BossPulseWindup;
                 dirty = true;
                 continue;
             }

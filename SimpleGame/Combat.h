@@ -13,6 +13,7 @@ namespace echo
     constexpr int BossHomeOffsetX = 6;
     constexpr int BossHomeOffsetY = 4;
     constexpr double BossPulseRadius = 3.0;
+    constexpr float BossPulseWindup = 1.1f;
 
     struct Growth
     {
@@ -91,6 +92,15 @@ namespace echo
         int amount = 0;
     };
 
+    struct BossPulse
+    {
+        static constexpr float Duration = .68f;
+
+        double x;
+        double y;
+        float remaining = Duration;
+    };
+
     struct CombatOutcome
     {
         bool playerDied = false;
@@ -111,6 +121,7 @@ namespace echo
         std::vector<Monster> monsters;
         std::vector<Projectile> projectiles;
         std::vector<LootDrop> drops;
+        std::vector<BossPulse> bossPulses;
         std::wstring announcement;
         bool dirty = false;
         uint64_t nextDropId = 1;

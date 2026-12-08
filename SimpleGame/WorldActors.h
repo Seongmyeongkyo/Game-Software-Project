@@ -141,6 +141,14 @@ namespace prototype
         const MonsterActor& m_Monster;
     };
 
+    class BossPulseEffectsActor : public Actor
+    {
+    public:
+        BossPulseEffectsActor();
+        void Update(double dt, const SceneContext& context) override;
+        void Draw(RenderContext& context) const override;
+    };
+
     class EchoActor : public Actor
     {
     public:

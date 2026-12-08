@@ -489,6 +489,29 @@ namespace prototype
                                       SceneDrawing(context).Iso(p.x, p.y));
     }
 
+    BossPulseEffectsActor::BossPulseEffectsActor()
+        : Actor("boss-pulse-effects", ActorLayer::Effect)
+    {
+    }
+
+    void BossPulseEffectsActor::Update(double, const SceneContext& context)
+    {
+        SetContentVisible(!context.state.combat.bossPulses.empty());
+    }
+
+    void BossPulseEffectsActor::Draw(RenderContext& context) const
+    {
+        SceneDrawing drawing(context);
+        for (const auto& pulse : context.state.combat.bossPulses)
+        {
+            const Vec2 foot = drawing.Iso(pulse.x, pulse.y);
+            if (foot.x >= -225 && foot.x <= 1665 && foot.y >= -120 && foot.y <= 1040)
+            {
+                combat_visuals::DrawBossPulse(context.renderer, pulse, foot);
+            }
+        }
+    }
+
     EchoActor::EchoActor(const echo::EchoLife& life)
         : Actor("echo-" + std::to_string(life.id))
     {

@@ -9,6 +9,8 @@ namespace prototype
     namespace layout
     {
         constexpr double Pi = 3.141592653589793;
+        constexpr float IsoTileX = 48.0f;
+        constexpr float IsoTileY = 24.0f;
         constexpr int RoadSpacing = 6;
         constexpr int BuildingSpacing = 4;
         constexpr int LotTileRadius = 1;
@@ -33,7 +35,13 @@ namespace prototype
         {
             const double dx = x - cameraX;
             const double dy = y - cameraY;
-            return {float(710 + (dx - dy) * 48), float(485 + (dx + dy) * 24 - height)};
+            return {float(710 + (dx - dy) * IsoTileX), float(485 + (dx + dy) * IsoTileY - height)};
+        }
+
+        inline Vec2 ProjectGroundRadius(double radius)
+        {
+            const float span = static_cast<float>(radius * std::sqrt(2.0));
+            return {span * IsoTileX, span * IsoTileY};
         }
 
         inline Color C(unsigned rgb, float alpha = 1)

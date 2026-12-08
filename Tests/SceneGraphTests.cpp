@@ -823,6 +823,69 @@ namespace
         Check(loaded.Find(winner.id)->health == winner.health && !loaded.Find(winner.id)->catchingBreath,
               "Returning to work does not restore the winner's HP");
     }
+
+    void BossPulseBehavior()
+    {
+        for (double distance : {echo::BossPulseRadius - .01, echo::BossPulseRadius,
+                                echo::BossPulseRadius + .01})
+        {
+            echo::GameState state(false);
+            state.realm = 1;
+            state.x = echo::BossHomeOffsetX + distance;
+            state.y = echo::BossHomeOffsetY;
+            auto& combat = state.combat;
+            combat.EnsureNearbyZones(state.x, state.y);
+            combat.shotCooldown = 10;
+            uint64_t bossId = 0;
+            for (auto& monster : combat.monsters)
+            {
+                if (monster.boss && monster.zoneX == 0 && monster.zoneY == 0)
+                {
+                    bossId = monster.id;
+                    monster.attackTimer = 0;
+                }
+                else
+                {
+                    monster.health = 0;
+                }
+            }
+            const auto telegraph = [&]()
+            {
+                return std::find_if(combat.monsters.begin(), combat.monsters.end(),
+                                    [&](const auto& monster) { return monster.id == bossId; })
+                    ->telegraph;
+            };
+            Check(bossId != 0, "Starting zone contains the last transmitter");
+            const float originalHealth = combat.health;
+            combat.Update(.05, state.x, state.y, false);
+            Check(telegraph() == echo::BossPulseWindup && combat.bossPulses.empty()
+                      && combat.health == originalHealth,
+                  "The warning starts with the shared windup and no early damage");
+            for (int i = 0; i < 30 && telegraph() > 0; ++i)
+            {
+                combat.Update(.05, state.x, state.y, false);
+            }
+            Check(telegraph() == 0 && combat.bossPulses.size() == 1,
+                  "Detonation emits exactly one pulse and clears the warning");
+            const auto& pulse = combat.bossPulses.front();
+            Check(pulse.x == echo::BossHomeOffsetX && pulse.y == echo::BossHomeOffsetY,
+                  "The visual pulse uses the actual center of damage");
+            Check((combat.health < originalHealth) == (distance < echo::BossPulseRadius),
+                  "Damage is confined to the original pulse boundary");
+
+            View view;
+            LevelManager levels;
+            levels.Update(0, state, view);
+            auto* effect = levels.Get(1).Graph().Find("boss-pulse-effects");
+            Check(effect && effect->IsVisible(), "A detonation has a world effect actor");
+            for (int i = 0; i < 8; ++i)
+            {
+                combat.Update(.1, state.x, state.y, false);
+            }
+            levels.Update(0, state, view);
+            Check(combat.bossPulses.empty() && !effect->IsVisible(), "Boss pulse fades and stops drawing");
+        }
+    }
 } // namespace
 
 int main()
@@ -837,6 +900,7 @@ int main()
         ResidentBehavior();
         ResidentDuelBehavior();
         ResidentDuelWinnerBehavior();
+        BossPulseBehavior();
         MainQuestReplayBehavior();
         echo::QuestState restored;
         std::istringstream serialized(QuestData(state.quests));
