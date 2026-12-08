@@ -357,7 +357,11 @@ namespace prototype
 
     void MoveAreaMapSelection(const echo::GameState& game, View& view, int direction)
     {
-        const size_t count = CollectContacts(game, AreaMapRange, view.mapMonsters).size();
+        const bool visiting = view.mapTab == AreaMapTab::NpcVisit;
+        const size_t count = visiting ? echo::CityNpcAnchors().size()
+                                     : CollectContacts(game, AreaMapRange,
+                                                       view.mapTab == AreaMapTab::Monsters).size();
+        view.npcVisitFeedback.clear();
         if (count == 0)
         {
             view.mapSelection = 0;
@@ -436,22 +440,31 @@ namespace prototype
         DrawLegend(*draw, 210, 665);
 
         ui::Field(*draw, theme, 848, 206, 393, 511);
-        ui::Field(*draw, theme, 864, 216, 164, 32, !view->mapMonsters);
-        ui::Field(*draw, theme, 1040, 216, 185, 32, view->mapMonsters);
-        Label(867,
-              222,
-              L"[1] NPC " + std::to_wstring(npcs.size()),
-              15,
-              C(view->mapMonsters ? theme.muted : theme.accent),
-              600);
-        Label(1051,
-              222,
-              L"[2] 몬스터 " + std::to_wstring(monsters.size()),
-              15,
-              C(view->mapMonsters ? theme.accent : theme.muted),
-              600);
+        const auto tab = [&](float x, float width, AreaMapTab value, const std::wstring& label)
+        {
+            const bool active = view->mapTab == value;
+            ui::Field(*draw, theme, x, 216, width, 32, active);
+            Label(x + 9, 222, label, 14, C(active ? theme.accent : theme.muted), 600);
+        };
+        const bool city = game->realm == 0;
+        tab(864, city ? 110.f : 164.f, AreaMapTab::Npcs, L"[1] NPC " + std::to_wstring(npcs.size()));
+        tab(city ? 982.f : 1040.f,
+            city ? 121.f : 185.f,
+            AreaMapTab::Monsters,
+            L"[2] 몬스터 " + std::to_wstring(monsters.size()));
+        if (city)
+        {
+            tab(1111, 114, AreaMapTab::NpcVisit, L"[3] NPC 방문");
+            Label(206, 709, L"[3] NPC 방문 · 지도 밖에 있는 도시 NPC도 선택할 수 있습니다.", 13,
+                  C(theme.accent));
+            if (view->mapTab == AreaMapTab::NpcVisit)
+            {
+                NpcVisitList();
+                return;
+            }
+        }
 
-        auto& contacts = view->mapMonsters ? monsters : npcs;
+        auto& contacts = view->mapTab == AreaMapTab::Monsters ? monsters : npcs;
         if (contacts.empty())
         {
             Label(869, 272, L"이 범위에 표시할 개체가 없습니다.", 14, C(theme.muted));
@@ -498,5 +511,50 @@ namespace prototype
                   + std::to_wstring(std::lround(contact.y)),
               12,
               C(theme.muted));
+    }
+
+    void SceneDrawing::NpcVisitList()
+    {
+        const auto& theme = ui::ForRealm(false);
+        const auto& npcs = echo::CityNpcAnchors();
+        if (npcs.empty())
+        {
+            Label(869, 272, L"방문할 도시 NPC가 없습니다.", 14, C(theme.muted));
+            return;
+        }
+
+        const auto* tracked = game->TrackedCityNpc();
+        const size_t selected = std::min(view->mapSelection, npcs.size() - 1);
+        const size_t first = (selected / VisibleRows) * VisibleRows;
+        const size_t end = std::min(first + VisibleRows, npcs.size());
+        for (size_t i = first; i < end; ++i)
+        {
+            const auto& npc = *npcs[i];
+            const bool isTracked = &npc == tracked;
+            const bool met = game->HasMetCityNpc(npc.target);
+            const bool available = isTracked || met;
+            const float y = 258 + float(i - first) * 55;
+            const unsigned color = available ? theme.accent : theme.muted;
+            ui::Field(*draw, theme, 861, y, 366, 51, i == selected);
+            DrawSymbol(*draw, {879, y + 15}, Symbol::Npc, 4, color);
+            Label(892, y + 4, npc.name, 15, C(available ? theme.text : theme.muted), 600);
+            Label(877, y + 26, isTracked ? L"퀘스트 목적지" : (met ? L"대화 기록 있음" : L"방문 잠김"),
+                  12, C(color));
+            Label(1130, y + 5,
+                  std::to_wstring(std::lround(std::hypot(npc.x - game->x, npc.y - game->y))) + L"칸",
+                  13, C(color));
+        }
+
+        const auto* npc = npcs[selected];
+        const bool available = npc == tracked || game->HasMetCityNpc(npc->target);
+        Label(869, 650, L"[↑ / ↓] 선택", 13, C(theme.text));
+        if (available)
+        {
+            Label(1012, 650, L"[ENTER] 바로 방문", 13, C(theme.accent), 600);
+        }
+        const auto hint = available ? L"NPC 근처로 이동합니다. 도착 후 [E]로 대화하세요."
+                                    : L"대화한 적이 있거나 현재 퀘스트의 목적지여야 합니다.";
+        QuestText(869, 676, view->npcVisitFeedback.empty() ? hint : view->npcVisitFeedback,
+                  12, C(view->npcVisitFeedback.empty() ? theme.muted : theme.accent), 31.0, 2);
     }
 } // namespace prototype

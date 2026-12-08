@@ -132,6 +132,23 @@ namespace echo
         return anchors;
     }
 
+    const std::vector<const QuestAnchor*>& CityNpcAnchors()
+    {
+        static const auto cityNpcs = []
+        {
+            std::vector<const QuestAnchor*> result;
+            for (const auto& anchor : QuestAnchors())
+            {
+                if (anchor.realm == 0 && anchor.npc)
+                {
+                    result.push_back(&anchor);
+                }
+            }
+            return result;
+        }();
+        return cityNpcs;
+    }
+
     bool QuestState::IsMainTarget(QuestTarget target) const
     {
         return m_MainStep < MainStepCount && MainSteps[m_MainStep].target == target;
@@ -895,6 +912,17 @@ namespace echo
         entry.detail = L"하린의 기원과 잔향의 근본 원리는 아직 밝혀지지 않았습니다.";
         entry.complete = true;
         return entry;
+    }
+
+    bool QuestState::HasCompletedDialogueWith(QuestTarget target) const
+    {
+        return std::any_of(MainSteps, MainSteps + m_MainStep,
+                           [target](const MainStep& step)
+                           {
+                               return step.realm == 0 && step.target == target;
+                           })
+               || (target == QuestTarget::Sea && m_SideSteps[0] > 0)
+               || (target == QuestTarget::Ihyeon && m_SideSteps[2] > 0);
     }
 
     bool QuestState::CanRestartMain() const

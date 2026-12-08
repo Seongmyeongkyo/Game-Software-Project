@@ -415,6 +415,7 @@ namespace
         questSceneTarget = target;
         questSceneActive = true;
         ShowQuestLine();
+        state->MeetCityNpc(target);
         return true;
     }
 
@@ -531,6 +532,69 @@ namespace
     {
         state->SwitchRealm();
         EnsureWalkablePosition();
+    }
+
+    void VisitCityNpc(const echo::QuestAnchor& npc)
+    {
+        if (state->realm != 0 || npc.realm != 0 || !npc.npc
+            || (!state->HasMetCityNpc(npc.target) && state->TrackedCityNpc() != &npc))
+        {
+            view.npcVisitFeedback = L"대화한 적이 있거나 현재 퀘스트의 목적지여야 합니다.";
+            return;
+        }
+
+        const double originalX = state->x;
+        const double originalY = state->y;
+        for (const double radius : {.9, .55, 1.35})
+        {
+            for (int direction = 0; direction < 8; ++direction)
+            {
+                // Start beside the NPC in the isometric view so the two sprites stay apart.
+                const double angle = (direction - 1) * 0.7853981633974483;
+                const double x = npc.x + std::cos(angle) * radius;
+                const double y = npc.y + std::sin(angle) * radius;
+                if (levels->IsBlocked(x, y, state->realm))
+                {
+                    continue;
+                }
+
+                state->x = x;
+                state->y = y;
+                const auto hits = levels->Interactions(*state, view);
+                const auto nearest = std::find_if(hits.begin(), hits.end(),
+                                                  [](const auto& hit)
+                                                  {
+                                                      return hit.interaction.kind
+                                                             == prototype::InteractionKind::Quest;
+                                                  });
+                if (nearest == hits.end()
+                    || nearest->interaction.target != static_cast<int>(npc.target))
+                {
+                    continue;
+                }
+
+                if (!state->Save())
+                {
+                    state->x = originalX;
+                    state->y = originalY;
+                    view.npcVisitFeedback = L"이동 위치를 저장하지 못했습니다. 현재 위치를 유지합니다.";
+                    return;
+                }
+
+                view.cameraX = x;
+                view.cameraY = y;
+                view.mapOpen = false;
+                view.questsOpen = false;
+                view.npcVisitFeedback.clear();
+                ClearHeldInput();
+                state->message = npc.name + L" 근처에 도착했습니다. [E] 대화";
+                return;
+            }
+        }
+
+        state->x = originalX;
+        state->y = originalY;
+        view.npcVisitFeedback = L"NPC 주변에 대화할 수 있는 보행 지점을 찾지 못했습니다.";
     }
 
     void InteractWithEcho(const echo::EchoLife& life)
@@ -774,8 +838,26 @@ namespace
             }
             else if (key == '1' || key == '2')
             {
-                view.mapMonsters = key == '2';
+                view.mapTab = key == '2' ? prototype::AreaMapTab::Monsters
+                                         : prototype::AreaMapTab::Npcs;
                 view.mapSelection = 0;
+                view.npcVisitFeedback.clear();
+            }
+            else if (key == '3' && state->realm == 0)
+            {
+                view.mapTab = prototype::AreaMapTab::NpcVisit;
+                const auto& npcs = echo::CityNpcAnchors();
+                const auto tracked = std::find(npcs.begin(), npcs.end(), state->TrackedCityNpc());
+                view.mapSelection = tracked == npcs.end() ? 0 : size_t(tracked - npcs.begin());
+                view.npcVisitFeedback.clear();
+            }
+            else if (key == '\r' && view.mapTab == prototype::AreaMapTab::NpcVisit)
+            {
+                const auto& npcs = echo::CityNpcAnchors();
+                if (view.mapSelection < npcs.size())
+                {
+                    VisitCityNpc(*npcs[view.mapSelection]);
+                }
             }
             return;
         }
@@ -819,6 +901,14 @@ namespace
             if (key >= '1' && key <= '3')
             {
                 view.questTab = key - '1';
+                view.npcVisitFeedback.clear();
+            }
+            else if (key == 'g')
+            {
+                if (const auto* npc = state->TrackedCityNpc())
+                {
+                    VisitCityNpc(*npc);
+                }
             }
             else if (key == 't' && view.questTab == 0 && state->quests.CanRestartMain())
             {
@@ -865,8 +955,9 @@ namespace
                 ClearHeldInput();
                 keys[key] = true;
                 view.mapOpen = true;
-                view.mapMonsters = false;
+                view.mapTab = prototype::AreaMapTab::Npcs;
                 view.mapSelection = 0;
+                view.npcVisitFeedback.clear();
             }
             break;
         case 'e':
@@ -942,6 +1033,7 @@ namespace
             view.questsOpen = true;
             view.questTab = 0;
             view.questRestartPending = false;
+            view.npcVisitFeedback.clear();
             view.dialogueOpen = false;
             view.journalOpen = false;
             view.helpOpen = false;

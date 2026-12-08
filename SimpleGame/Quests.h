@@ -37,6 +37,7 @@ namespace echo
     };
 
     const std::vector<QuestAnchor>& QuestAnchors();
+    const std::vector<const QuestAnchor*>& CityNpcAnchors();
 
     struct QuestLine
     {
@@ -98,6 +99,7 @@ namespace echo
         bool Update(const QuestMetrics& metrics, QuestReward& reward);
         std::vector<QuestEntry> Entries(int category) const;
         QuestEntry Tracked() const;
+        bool HasCompletedDialogueWith(QuestTarget target) const;
         bool CanRestartMain() const;
         void RestartMain();
         bool ClaimDaily(size_t index, QuestReward& reward);

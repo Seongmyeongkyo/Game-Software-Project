@@ -80,6 +80,8 @@ namespace prototype
         void Shop();
 
     private:
+        void NpcVisitList();
+
         Renderer* draw;
         const echo::GameState* game;
         const View* view;

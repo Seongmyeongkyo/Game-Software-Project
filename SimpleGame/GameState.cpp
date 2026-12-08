@@ -26,6 +26,35 @@ namespace
     const size_t MaxLootDrops = 250000;
     const LONGLONG MaxSaveBytes = 64LL * 1024LL * 1024LL;
 
+    // These bit assignments are part of the save file format.
+    constexpr uint64_t CityNpcContactBit(echo::QuestTarget target)
+    {
+        using echo::QuestTarget;
+        switch (target)
+        {
+        case QuestTarget::Sea:
+            return 1ULL << 0;
+        case QuestTarget::Mion:
+            return 1ULL << 1;
+        case QuestTarget::Yunseo:
+            return 1ULL << 2;
+        case QuestTarget::Ihyeon:
+            return 1ULL << 3;
+        default:
+            return 0;
+        }
+    }
+
+    uint64_t CityNpcContactMask()
+    {
+        uint64_t mask = 0;
+        for (const auto* npc : echo::CityNpcAnchors())
+        {
+            mask |= CityNpcContactBit(npc->target);
+        }
+        return mask;
+    }
+
     std::wstring SaveDirectory()
     {
         std::vector<wchar_t> path(32768, L'\0');
@@ -590,6 +619,42 @@ namespace echo
         return changed;
     }
 
+    void GameState::MeetCityNpc(QuestTarget target)
+    {
+        const uint64_t bit = CityNpcContactBit(target);
+        if (realm == 0 && bit && !(metCityNpcs & bit))
+        {
+            metCityNpcs |= bit;
+            Save();
+        }
+    }
+
+    bool GameState::HasMetCityNpc(QuestTarget target) const
+    {
+        return (metCityNpcs & CityNpcContactBit(target)) != 0;
+    }
+
+    const QuestAnchor* GameState::TrackedCityNpc() const
+    {
+        if (realm != 0)
+        {
+            return nullptr;
+        }
+
+        const auto tracked = quests.Tracked();
+        if (!tracked.complete && tracked.realm == 0)
+        {
+            for (const auto* npc : CityNpcAnchors())
+            {
+                if (npc->target == tracked.target)
+                {
+                    return npc;
+                }
+            }
+        }
+        return nullptr;
+    }
+
     bool GameState::CompleteQuest(QuestTarget target, int choice)
     {
         const bool refreshed = UpdateQuests(0.0);
@@ -707,7 +772,7 @@ namespace echo
 
         std::ostringstream output;
         output.imbue(std::locale::classic());
-        output << std::setprecision(17) << "ECHO_PROTO_SAVE 4\n"
+        output << std::setprecision(17) << "ECHO_PROTO_SAVE 5\n"
                << "STATE " << realm << ' ' << x << ' ' << y << ' ' << travelled << ' ' << deaths
                << ' ' << protection << ' ' << aggression << ' ' << curiosity << ' '
                << (broadcasting ? 1 : 0) << ' ' << nextEchoId << '\n'
@@ -742,6 +807,7 @@ namespace echo
         WriteCombat(output, combat);
         quests.Write(output);
         residents.Write(output);
+        output << "CITY_CONTACTS " << metCityNpcs << '\n';
         output << "END\n";
         const std::string data = output.str();
         if (data.size() > static_cast<size_t>(MaxSaveBytes))
@@ -866,8 +932,9 @@ namespace echo
         CombatWorld savedCombat;
         QuestState savedQuests;
         NpcWorld savedResidents;
+        uint64_t savedCityNpcs = 0;
         bool valid = static_cast<bool>(input >> token >> version) && token == "ECHO_PROTO_SAVE"
-                     && (version >= 1 && version <= 4);
+                     && (version >= 1 && version <= 5);
         valid = valid && static_cast<bool>(input >> token) && token == "STATE"
                 && static_cast<bool>(input >> savedRealm >> savedX >> savedY >> savedTravelled
                                      >> savedDeaths >> savedProtection >> savedAggression
@@ -933,6 +1000,22 @@ namespace echo
             valid = savedResidents.Read(input);
         }
 
+        if (valid && version >= 5)
+        {
+            valid = static_cast<bool>(input >> token >> savedCityNpcs) && token == "CITY_CONTACTS"
+                    && (savedCityNpcs & ~CityNpcContactMask()) == 0;
+        }
+        else if (valid)
+        {
+            for (const auto* npc : CityNpcAnchors())
+            {
+                if (savedQuests.HasCompletedDialogueWith(npc->target))
+                {
+                    savedCityNpcs |= CityNpcContactBit(npc->target);
+                }
+            }
+        }
+
         valid = valid && static_cast<bool>(input >> token) && token == "END";
         if (valid)
         {
@@ -960,6 +1043,7 @@ namespace echo
         combat = std::move(savedCombat);
         quests = std::move(savedQuests);
         residents = std::move(savedResidents);
+        metCityNpcs = savedCityNpcs;
         residents.Update(0, realm == 1, x, y);
         combat.OnRealmChanged();
         combat.dirty = false;

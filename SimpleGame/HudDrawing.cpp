@@ -242,7 +242,13 @@ namespace prototype
             hint = L"[T] 메인 퀘스트 처음부터 시작";
         }
         ui::Rule(*draw, theme, 265, 717, 910);
-        Label(265, 732, hint, 13, C(theme.accent));
+        Label(265, 732, view->npcVisitFeedback.empty() ? hint : view->npcVisitFeedback, 13,
+              C(theme.accent));
+        if (const auto* npc = game->TrackedCityNpc())
+        {
+            Label(839, 732, std::wstring(L"[G] 목표 NPC 방문 · ") + npc->name, 13,
+                  C(theme.accent), 600);
+        }
         Label(265, 767, L"[1 / 2 / 3] 분류 선택     [K / ESC] 여정으로 돌아가기", 13, C(theme.muted));
     }
 

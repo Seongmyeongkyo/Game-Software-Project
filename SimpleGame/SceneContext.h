@@ -10,6 +10,13 @@ namespace prototype
 {
     class SceneGraph;
 
+    enum class AreaMapTab
+    {
+        Npcs,
+        Monsters,
+        NpcVisit
+    };
+
     struct View
     {
         double cameraX = 0;
@@ -24,8 +31,9 @@ namespace prototype
         int questTab = 0;
         bool questRestartPending = false;
         bool mapOpen = false;
-        bool mapMonsters = false;
+        AreaMapTab mapTab = AreaMapTab::Npcs;
         size_t mapSelection = 0;
+        std::wstring npcVisitFeedback;
         bool guarding = false;
         uint64_t shopNpc = 0;
         narrative::DialogueState dialogue;

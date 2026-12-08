@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 #include "Combat.h"
@@ -57,6 +58,9 @@ namespace echo
         void Act(bool protect);
         bool Discover(int realm, int cx, int cy);
         bool HasDiscovery(int realm, int cx, int cy) const;
+        void MeetCityNpc(QuestTarget target);
+        bool HasMetCityNpc(QuestTarget target) const;
+        const QuestAnchor* TrackedCityNpc() const;
         bool CompleteQuest(QuestTarget target, int choice = -1);
         bool RestartMainQuest();
         bool ClaimDailyQuest(size_t index);
@@ -68,6 +72,7 @@ namespace echo
         int nextEchoId = 1;
         double saveTimer = 0.0;
         bool saveBlocked = false;
+        uint64_t metCityNpcs = 0;
         void NormalizeProfile();
         bool UpdateQuests(double dt);
         void ApplyQuestReward(const QuestReward& reward);
