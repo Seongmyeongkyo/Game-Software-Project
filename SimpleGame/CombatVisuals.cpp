@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "CombatVisuals.h"
 #include "InterfaceStyle.h"
+#include "NpcWorld.h"
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -576,6 +577,63 @@ namespace combat_visuals
         Ellipse(renderer, foot, radiusX, radiusY, C(0xDD7D9B, .12f));
         Ring(renderer, foot, radiusX, radiusY, C(0xED91AA, .85f).Emissive(.7f), 2.5f);
         Ring(renderer, foot, radiusX * progress, radiusY * progress, C(0xED91AA, .55f), 2.0f);
+    }
+
+    void DrawResidentSkill(Renderer& renderer, const echo::Npc& npc, Vec2 origin, Vec2 aim,
+                           Vec2 foot)
+    {
+        const bool casting = npc.castProgress >= 0;
+        const float strength = casting ? .38f + .47f * npc.castProgress : npc.skillFlash;
+        const float emission = casting ? .38f : 1.05f;
+        const auto field = [&](Vec2 center, double radius, unsigned color)
+        {
+            const float x = static_cast<float>(radius * 67.88);
+            const float y = x * .5f;
+            Ellipse(renderer, center, x, y, C(color, strength * .13f).Emissive(emission * .55f));
+            Ring(renderer, center, x, y, C(color, strength).Emissive(emission),
+                 casting ? 2.0f : 3.0f);
+        };
+        switch (npc.job)
+        {
+        case echo::NpcJob::Salvager:
+            field(origin, echo::NpcWorld::SkillRadius(npc.job), 0x70F0B7);
+            if (!casting)
+            {
+                field(origin, echo::NpcWorld::SkillRadius(npc.job) * (1.0 - strength * .65),
+                      0xC1FFE0);
+            }
+            break;
+        case echo::NpcJob::Surveyor:
+            renderer.Line(origin, aim, 9, C(0x5CB7FF, strength * .28f).Emissive(emission));
+            renderer.Line(origin, aim, casting ? 3.0f : 5.0f,
+                          C(0xA7E6FF, strength).Emissive(emission));
+            if (casting)
+            {
+                Ring(renderer, aim, 10, 5, C(0xA7E6FF, strength).Emissive(emission));
+            }
+            else
+            {
+                const float travel = 1.0f - strength;
+                const Vec2 bolt(origin.x + (aim.x - origin.x) * travel,
+                                origin.y + (aim.y - origin.y) * travel);
+                renderer.Circle(bolt.x, bolt.y, 4, C(0xD0F2FF, strength).Emissive(1.15f));
+            }
+            break;
+        case echo::NpcJob::Guard:
+            renderer.Line(origin, casting ? aim : foot, casting ? 4.0f : 12.0f,
+                          C(0xCEACFF, strength).Emissive(emission));
+            field(casting ? aim : foot, .70, 0xCEACFF);
+            break;
+        case echo::NpcJob::Restorer:
+            field(aim, echo::NpcWorld::SkillRadius(npc.job), 0xF89FDA);
+            if (!casting)
+            {
+                Ring(renderer, foot, 24, 12, C(0x9DF4D7, strength).Emissive(emission));
+            }
+            break;
+        case echo::NpcJob::Merchant:
+            break;
+        }
     }
 
     void DrawHud(Renderer& renderer, const echo::CombatWorld& combat)

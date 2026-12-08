@@ -141,7 +141,7 @@ namespace
         {
             return "recovering";
         }
-        if (npc.hostile)
+        if (npc.hostile || npc.rivalId)
         {
             return "combat";
         }
@@ -164,6 +164,19 @@ namespace
             << ",\"max_health\":" << npc.maxHealth << ",\"work_progress\":" << npc.workProgress
             << ",\"completed_routes\":" << npc.completedRoutes
             << ",\"recovery_seconds\":" << state.residents.RecoveryRemaining(npc.id);
+        if (npc.rivalId)
+        {
+            out << ",\"duel_target\":\"resident:" << npc.rivalId << '"';
+        }
+        else if (npc.hostile)
+        {
+            out << ",\"duel_target\":\"player\"";
+        }
+        if (npc.castProgress >= 0 || npc.skillFlash > 0)
+        {
+            out << ",\"active_skill\":";
+            JsonText(out, echo::NpcWorld::SkillName(npc.job));
+        }
         if (npc.job == echo::NpcJob::Merchant)
         {
             const auto stock = state.residents.Stock(npc.id);

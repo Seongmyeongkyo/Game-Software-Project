@@ -616,6 +616,120 @@ namespace
         Check(died && combat.health == 0,
               "Lethal NPC damage emits the standard player death outcome");
     }
+
+    void ResidentDuelBehavior()
+    {
+        constexpr float skillDamage[] = {12, 15, 17, 11};
+        for (uint64_t id = 2; id <= 5; ++id)
+        {
+            echo::NpcWorld world;
+            world.Update(0, true, 0, 0);
+            const auto resident = *world.Find(id);
+            const double playerX = resident.x + (resident.x < 0 ? -1.7 : 1.7);
+            const double playerY = resident.y;
+            std::wstring message;
+            Check(world.Challenge(id, playerX, playerY, message), "Non-merchant player duel opens");
+            if (resident.job == echo::NpcJob::Restorer)
+            {
+                world.DamageEnemy(id, 15, message);
+            }
+            for (int i = 0; i < 60 && world.Find(id)->castProgress < 0; ++i)
+            {
+                Check(world.Counterattack(.05, playerX, playerY) == 0,
+                      "Job skill announces itself before dealing damage");
+            }
+            Check(world.Find(id)->castProgress >= 0, "Job skill has a visible windup");
+            const auto before = *world.Find(id);
+            float damage = 0;
+            for (int i = 0; i < 20 && world.Find(id)->castProgress >= 0; ++i)
+            {
+                damage += world.Counterattack(.05, playerX, playerY);
+            }
+            const auto after = *world.Find(id);
+            Check(damage == skillDamage[id - 2] && after.skillFlash > 0,
+                  "Each job skill hits for its own damage and shows an impact");
+            if (resident.job == echo::NpcJob::Guard)
+            {
+                Check(std::hypot(after.x - before.x, after.y - before.y) > 1,
+                      "Patrol guard actually dashes before impact");
+            }
+            if (resident.job == echo::NpcJob::Restorer)
+            {
+                Check(after.health == before.health + 6, "Restorer recovers 6 HP on release");
+            }
+            Check(world.Counterattack(.05, playerX, playerY) == 0,
+                  "Job skill cannot immediately fire again");
+        }
+
+        echo::NpcWorld survey;
+        survey.Update(0, true, 0, 0);
+        const auto ren = *survey.Find(3);
+        std::wstring message;
+        Check(survey.Challenge(3, ren.x - 1.7, ren.y, message), "Surveyor duel opens for dodge test");
+        for (int i = 0; i < 60 && survey.Find(3)->castProgress < 0; ++i)
+        {
+            survey.Counterattack(.05, ren.x - 1.7, ren.y);
+        }
+        Check(survey.Find(3)->castProgress >= 0, "Surveyor locked on the initial position");
+        float sidestepDamage = 0;
+        for (int i = 0; i < 20 && survey.Find(3)->castProgress >= 0; ++i)
+        {
+            sidestepDamage += survey.Counterattack(.05, ren.x - 1.7, ren.y + 2);
+        }
+        Check(sidestepDamage == 0 && survey.Find(3)->skillFlash > 0,
+              "Side stepping the locked line dodges the surveyor shot");
+
+        echo::NpcWorld neighborhood;
+        std::array<bool, 4> skillSeen{};
+        uint64_t defeated = 0;
+        bool checkedSeparation = false;
+        for (int frame = 0; frame < 5200; ++frame)
+        {
+            neighborhood.Update(.05, true, 0, 0);
+            for (const auto& npc : neighborhood.Nearby())
+            {
+                if (npc.rivalId)
+                {
+                    const auto* rival = neighborhood.Find(npc.rivalId);
+                    if (!rival || rival->rivalId != npc.id || npc.hostile
+                        || npc.job == echo::NpcJob::Merchant || rival->job == echo::NpcJob::Merchant)
+                    {
+                        throw std::runtime_error("Autonomous duels crossed player or merchant rules");
+                    }
+                    if (!checkedSeparation)
+                    {
+                        Check(!neighborhood.Enemy() && !neighborhood.Challenge(npc.id, npc.x, npc.y, message),
+                              "Autonomous NPC duel neither targets nor accepts the player");
+                        checkedSeparation = true;
+                    }
+                    if (npc.skillFlash > 0)
+                    {
+                        skillSeen[static_cast<unsigned>(npc.job) - 1] = true;
+                    }
+                }
+                if (npc.defeated && !defeated)
+                {
+                    defeated = npc.id;
+                    std::ostringstream saved;
+                    saved.precision(17);
+                    neighborhood.Write(saved);
+                    std::istringstream input(saved.str());
+                    echo::NpcWorld loaded;
+                    Check(loaded.Read(input), "Autonomous defeat uses the compatible NPC save schema");
+                    loaded.Update(0, true, 0, 0);
+                    Check(loaded.Find(defeated)->defeated && loaded.RecoveryRemaining(defeated) > 0,
+                          "Autonomous loser is still recovering after reload");
+                    loaded.Update(46, false, 0, 0);
+                    loaded.Update(0, true, 0, 0);
+                    Check(!loaded.Find(defeated)->defeated, "Autonomous loser returns to duty");
+                }
+            }
+        }
+        Check(checkedSeparation && defeated != 0, "Autonomous duel can resolve to defeat");
+        Check(std::all_of(skillSeen.begin(), skillSeen.end(), [](bool seen) { return seen; }),
+              "Every non-merchant job uses its skill during autonomous duels");
+        Check(neighborhood.Valid(), "Repeated autonomous duels preserve a valid NPC record");
+    }
 } // namespace
 
 int main()
@@ -628,6 +742,7 @@ int main()
         LevelBehavior(state, view);
         EntityBehavior(state, view);
         ResidentBehavior();
+        ResidentDuelBehavior();
         MainQuestReplayBehavior();
         echo::QuestState restored;
         std::istringstream serialized(QuestData(state.quests));

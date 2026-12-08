@@ -213,7 +213,8 @@ namespace prototype
         SetPosition(npc.x, npc.y);
         ActorInteraction interaction;
         interaction.kind =
-            npc.defeated || npc.hostile ? InteractionKind::None : InteractionKind::Resident;
+            npc.defeated || npc.hostile || npc.rivalId ? InteractionKind::None
+                                                      : InteractionKind::Resident;
         interaction.entityId = npc.id;
         interaction.radius = echo::NpcWorld::InteractionRange;
         SetInteraction(interaction);
@@ -249,10 +250,28 @@ namespace prototype
                                             "job:Restorer"};
             model = renderer.Models().Find(jobs[static_cast<unsigned>(m_Npc.job)]);
         }
+        double facing = m_Motion.Facing();
+        if (m_Npc.hostile || m_Npc.rivalId)
+        {
+            const auto* rival = context.state.residents.Find(m_Npc.rivalId);
+            const bool aiming = m_Npc.castProgress >= 0 || m_Npc.skillFlash > 0;
+            const double targetX = aiming ? m_Npc.aimX : (rival ? rival->x : context.state.x);
+            const double targetY = aiming ? m_Npc.aimY : (rival ? rival->y : context.state.y);
+            if (std::hypot(targetX - position.x, targetY - position.y) > .001)
+            {
+                facing = std::atan2(targetX - position.x, position.y - targetY);
+            }
+            if (aiming)
+            {
+                combat_visuals::DrawResidentSkill(
+                    renderer, m_Npc, drawing.Iso(m_Npc.skillOriginX, m_Npc.skillOriginY),
+                    drawing.Iso(m_Npc.aimX, m_Npc.aimY), foot);
+            }
+        }
         const bool imported = renderer.DrawModel(
             model,
             foot,
-            {{.86f, .86f, .86f}, m_Motion.Facing(), m_Motion.Clip(), m_Motion.Time()});
+            {{.86f, .86f, .86f}, facing, m_Motion.Clip(), m_Motion.Time()});
         if (!imported)
         {
             drawing.Character(position.x, position.y, coat, false);
@@ -286,26 +305,26 @@ namespace prototype
             renderer.RoundedRect(foot.x + 11, foot.y - 29, 13, 16, 2, C(0x573E57));
             renderer.Rect(foot.x + 13, foot.y - 26, 9, 6, coat.Emissive(.45f));
         }
-        if (m_Npc.hostile)
+        if (m_Npc.hostile || m_Npc.rivalId)
         {
-            const Color red = C(0xF3949B).Emissive(.35f);
-            drawing.Ring(foot.x, foot.y, 22, 9, 2, red);
+            const Color combat = C(m_Npc.hostile ? 0xF3949B : 0xF7CE88).Emissive(.35f);
+            drawing.Ring(foot.x, foot.y, 22, 9, 2, combat);
             renderer.Rect(foot.x - 26, foot.y - 65, 52, 4, C(0x442630));
-            renderer.Rect(foot.x - 26, foot.y - 65, 52 * m_Npc.health / m_Npc.maxHealth, 4, red);
+            renderer.Rect(foot.x - 26, foot.y - 65, 52 * m_Npc.health / m_Npc.maxHealth, 4, combat);
         }
         const std::wstring name =
             std::wstring(m_Npc.name) + L" · " + echo::NpcWorld::JobName(m_Npc.job);
         drawing.Label(foot.x - float(name.size()) * 6, foot.y - 88, name, 13, coat, 600);
-        if (distance < 7)
+        if (distance < 7 || ((m_Npc.hostile || m_Npc.rivalId) && distance < 13))
         {
             drawing.Label(foot.x - 54, foot.y + 13, echo::NpcWorld::Activity(m_Npc), 12, coat);
-            if (!m_Npc.moving && !m_Npc.hostile)
+            if (!m_Npc.moving && !m_Npc.hostile && !m_Npc.rivalId)
             {
                 renderer.Rect(foot.x - 18, foot.y + 29, 36, 2, C(0x263847));
                 renderer.Rect(foot.x - 18, foot.y + 29, 36 * m_Npc.workProgress, 2, coat);
             }
         }
-        if (!m_Npc.hostile && distance < echo::NpcWorld::InteractionRange)
+        if (!m_Npc.hostile && !m_Npc.rivalId && distance < echo::NpcWorld::InteractionRange)
         {
             const bool safe =
                 std::hypot(position.x, position.y) < echo::ResonanceHubRadius

@@ -37,6 +37,13 @@ namespace echo
         bool moving = false;
         bool defeated = false;
         bool hostile = false;
+        uint64_t rivalId = 0;
+        double aimX = 0;
+        double aimY = 0;
+        double skillOriginX = 0;
+        double skillOriginY = 0;
+        float castProgress = -1;
+        float skillFlash = 0;
     };
 
     struct TradeOption
@@ -67,6 +74,8 @@ namespace echo
         static const wchar_t* JobName(NpcJob job);
         static const wchar_t* Goal(NpcJob job);
         static const wchar_t* Activity(const Npc& npc);
+        static const wchar_t* SkillName(NpcJob job);
+        static double SkillRadius(NpcJob job);
         static const wchar_t* CompletedWork(NpcJob job);
         static const std::array<TradeOption, 3>& TradeOptions();
         double WorldTime() const;
@@ -94,6 +103,14 @@ namespace echo
         bool Read(std::istream& input);
 
     private:
+        static constexpr double OpeningDuelDelay = 8;
+
+        struct Attack
+        {
+            double cooldown = .75;
+            double windup = 0;
+        };
+
         struct Record
         {
             double recoveryUntil = 0;
@@ -108,6 +125,12 @@ namespace echo
         Npc* FindMutable(uint64_t id);
         void RefreshRoster(int regionX, int regionY);
         void EvaluateResident(Npc& npc) const;
+        float AdvanceAttack(Npc& npc, Attack& attack, double dt, double targetX, double targetY,
+                            bool againstPlayer);
+        void StartResidentDuel(double playerX, double playerY);
+        void UpdateResidentDuel(double dt, double playerX, double playerY);
+        void EndResidentDuel();
+        void FinishCombatant(uint64_t id, double started);
         uint64_t StockCycle() const;
 
         std::map<uint64_t, Record> m_Records;
@@ -120,6 +143,11 @@ namespace echo
         bool m_RegionVisited = false;
         uint64_t m_EnemyId = 0;
         double m_ConflictStarted = 0;
-        double m_AttackCooldown = 0;
+        Attack m_PlayerAttack;
+        std::array<uint64_t, 2> m_Duel = {};
+        std::array<uint64_t, 2> m_LastDuel = {};
+        std::array<Attack, 2> m_DuelAttacks = {};
+        double m_DuelStarted = 0;
+        double m_NextDuel = OpeningDuelDelay;
     };
 } // namespace echo

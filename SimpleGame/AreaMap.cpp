@@ -163,6 +163,10 @@ namespace prototype
             {
                 return contact.resident->defeated ? 0x94A5B8 : 0xF5879F;
             }
+            if (contact.resident && contact.resident->rivalId)
+            {
+                return 0xF7CE88;
+            }
             return SymbolColors[static_cast<size_t>(symbol)];
         }
 
