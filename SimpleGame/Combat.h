@@ -1,6 +1,8 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -10,10 +12,42 @@ namespace echo
     constexpr double ResonanceHubRadius = 2.8;
     constexpr double MonsterSimulationRadius = 20.0;
     constexpr int CombatZoneSize = 12;
+    constexpr int MonsterKindCount = 13;
+    constexpr int LastTransmitterKind = 3;
+    constexpr int BossMonsterSlot = 3;
     constexpr int BossHomeOffsetX = 6;
     constexpr int BossHomeOffsetY = 4;
     constexpr double BossPulseRadius = 3.0;
     constexpr float BossPulseWindup = 1.1f;
+    constexpr float BossRespawnSeconds = 90.0f;
+
+    enum class LumiaRegion
+    {
+        Garden,
+        RecordStreet,
+        Grove,
+        BroadcastRelay,
+        SenderArena
+    };
+
+    struct BossEncounter
+    {
+        int zoneX;
+        int zoneY;
+        int kind;
+        double x;
+        double y;
+    };
+
+    struct BossAttackProfile
+    {
+        double radius;
+        double safeRadius;
+        float windup;
+        float cooldown;
+        unsigned color;
+        unsigned highlight;
+    };
 
     struct Growth
     {
@@ -26,6 +60,7 @@ namespace echo
         int vitalityRank = 0;
         int kills = 0;
         int bosses = 0;
+        bool senderDefeated = false;
     };
 
     struct CombatStats
@@ -99,6 +134,7 @@ namespace echo
         double x;
         double y;
         float remaining = Duration;
+        int kind = LastTransmitterKind;
     };
 
     struct CombatOutcome
@@ -130,11 +166,20 @@ namespace echo
         int RequiredXP() const;
         int UpgradeCost(int index) const;
         static int ZoneLevel(int zx, int zy);
+        static LumiaRegion RegionAt(double x, double y);
+        static const wchar_t* RegionName(LumiaRegion region);
+        static bool IsSenderZone(int zx, int zy);
+        static const std::array<BossEncounter, 5>& StoryAreaBossEncounters();
+        static std::optional<BossEncounter> BossEncounterForZone(int zx, int zy);
+        static const BossAttackProfile& BossAttack(int kind);
+        static int MonsterModelKind(int kind);
         int MonsterLevelBonus() const;
         int DangerAt(double x, double y) const;
         static float MonsterBaseHealth(const Monster& monster, int zoneLevel);
         float MonsterHealthScale(bool boss) const;
         void RestoreProgression();
+        void UpdateLegacyMonsterPlacement();
+        void UpdateLegacyBossEncounters();
         CombatOutcome Update(double dt,
                              double playerX,
                              double playerY,

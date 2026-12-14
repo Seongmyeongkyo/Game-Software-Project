@@ -332,10 +332,12 @@ namespace prototype
             return;
         }
         const double hub = std::hypot(x, y);
-        const double dx = std::remainder(double(x - echo::BossHomeOffsetX), echo::CombatZoneSize);
-        const double dy = std::remainder(double(y - echo::BossHomeOffsetY), echo::CombatZoneSize);
-        const double arena = std::hypot(dx, dy);
-        if (hub < echo::ResonanceHubRadius + .45 || arena < echo::BossPulseRadius + .45)
+        const int zx = int(std::floor(double(x) / echo::CombatZoneSize));
+        const int zy = int(std::floor(double(y) / echo::CombatZoneSize));
+        const auto arena = echo::CombatWorld::BossEncounterForZone(zx, zy);
+        const double arenaDistance = arena ? std::hypot(x - arena->x, y - arena->y) : 100.0;
+        const double arenaRadius = arena ? echo::CombatWorld::BossAttack(arena->kind).radius : 0.0;
+        if (hub < echo::ResonanceHubRadius + .45 || arenaDistance < arenaRadius + .45)
         {
             return;
         }
@@ -358,7 +360,7 @@ namespace prototype
         const size_t palette =
             Hash(int(std::floor(x / 24.)), int(std::floor(y / 24.)), 59) % Palettes.size();
         const bool tallSpace = InsideGardenBlock(x, y) && hub >= echo::ResonanceHubRadius + 1.1
-                               && arena >= echo::BossPulseRadius + 1.2 && landmarkDistance >= 2.15;
+                               && arenaDistance >= arenaRadius + 1.2 && landmarkDistance >= 2.15;
         if (tallSpace && x == -3 && y == -3)
         {
             cell.Spawn<LumiaScenery>("echo-tree", SceneryKind::EchoTree, seed, 0);

@@ -14,14 +14,12 @@ namespace combat_visuals
     namespace
     {
         constexpr double Pi = 3.141592653589793;
-        constexpr unsigned BossSignal = 0xFF5D66;
-        constexpr unsigned BossSignalCore = 0xFFD19C;
-
         void DrawBossSignal(Renderer& renderer, const echo::Monster& monster, Vec2 foot, double time);
 
         float BossChargeProgress(const echo::Monster& monster)
         {
-            return std::clamp(1.0f - monster.telegraph / echo::BossPulseWindup, 0.0f, 1.0f);
+            const auto& attack = echo::CombatWorld::BossAttack(monster.kind);
+            return std::clamp(1.0f - monster.telegraph / attack.windup, 0.0f, 1.0f);
         }
 
         Color C(unsigned rgb, float alpha = 1.0f)
@@ -280,10 +278,31 @@ namespace combat_visuals
                  2.0f);
         }
 
-        const auto* model = renderer.Models().Find("monster-kind:" + std::to_string(monster.kind));
-        if (!renderer.DrawModel(model, foot, {{.9f, .9f, .9f}, yaw, clip, animationTime}))
+        const int modelKind = echo::CombatWorld::MonsterModelKind(monster.kind);
+        const auto* model = renderer.Models().Find("monster-kind:" + std::to_string(modelKind));
+        const float scale = monster.boss && modelKind != monster.kind ? 1.19f : .9f;
+        const auto& attack = echo::CombatWorld::BossAttack(monster.kind);
+        if (monster.boss && model)
         {
-            switch (monster.kind)
+            if (const auto* windup = model->FindClip("Attack_Windup"); windup && monster.telegraph > 0)
+            {
+                clip = "Attack_Windup";
+                animationTime = BossChargeProgress(monster) * (windup->sampleCount - 1)
+                                / windup->framesPerSecond;
+            }
+            else if (const auto* release = model->FindClip("Attack_Release"); release)
+            {
+                const float elapsed = attack.cooldown - monster.attackTimer;
+                if (elapsed >= 0 && elapsed < (release->sampleCount - 1) / release->framesPerSecond)
+                {
+                    clip = "Attack_Release";
+                    animationTime = elapsed;
+                }
+            }
+        }
+        if (!renderer.DrawModel(model, foot, {{scale, scale, scale}, yaw, clip, animationTime}))
+        {
+            switch (modelKind)
             {
             case 0:
                 NoiseFragment(renderer, foot, bob);
@@ -294,8 +313,11 @@ namespace combat_visuals
             case 2:
                 BrokenMask(renderer, foot, bob);
                 break;
-            default:
+            case echo::LastTransmitterKind:
                 Broadcaster(renderer, foot, bob, time);
+                break;
+            default:
+                NoiseFragment(renderer, foot, bob);
                 break;
             }
         }
@@ -314,7 +336,7 @@ namespace combat_visuals
              echo::CombatWorld::MonsterName(monster.kind) + L"  Lv."
                  + std::to_wstring(monster.level),
              monster.boss ? 14.0f : 11.0f,
-             monster.boss ? C(0xE6B4CB) : C(0xB9CED7),
+             monster.boss ? C(attack.highlight) : C(0xB9CED7),
              600);
         renderer.RoundedRect(foot.x - width * .5f, top + 22.0f, width, 4.0f, 2.0f, C(0x17283C));
         renderer.RoundedRect(foot.x - width * .5f,
@@ -322,7 +344,7 @@ namespace combat_visuals
                              width * fraction,
                              4.0f,
                              2.0f,
-                             monster.boss ? C(0xDA93B4) : C(0xA2D9CF));
+                             monster.boss ? C(attack.color) : C(0xA2D9CF));
     }
 
     void DrawProjectile(Renderer& renderer,
@@ -584,13 +606,36 @@ namespace combat_visuals
             return;
         }
 
-        const Vec2 radius = prototype::layout::ProjectGroundRadius(echo::BossPulseRadius);
+        const auto& attack = echo::CombatWorld::BossAttack(monster.kind);
+        const Vec2 radius = prototype::layout::ProjectGroundRadius(attack.radius);
+        const float safe = float(attack.safeRadius / attack.radius);
         const float progress = BossChargeProgress(monster);
-        Ellipse(renderer, foot, radius.x, radius.y, C(0x240C24, .32f));
-        Ellipse(renderer, foot, radius.x, radius.y, C(BossSignal, .15f + progress * .11f));
+        const Color fill = C(attack.color, .17f + progress * .12f);
+        if (safe > 0)
+        {
+            constexpr int segments = 48;
+            const auto point = [&](int index, float fraction)
+            {
+                const double angle = index * 2 * Pi / segments;
+                return Vec2(foot.x + float(std::cos(angle)) * radius.x * fraction,
+                            foot.y + float(std::sin(angle)) * radius.y * fraction);
+            };
+            for (int index = 0; index < segments; ++index)
+            {
+                Poly(renderer, {point(index, safe), point(index, 1),
+                                point(index + 1, 1), point(index + 1, safe)}, fill);
+            }
+            Ring(renderer, foot, radius.x * safe, radius.y * safe,
+                 C(attack.highlight, .95f).Emissive(.68f), 3);
+        }
+        else
+        {
+            Ellipse(renderer, foot, radius.x, radius.y, C(0x240C24, .32f));
+            Ellipse(renderer, foot, radius.x, radius.y, fill);
+        }
         Ring(renderer, foot, radius.x, radius.y, C(0x2C0B24, .94f), 10);
-        Ring(renderer, foot, radius.x, radius.y, C(BossSignal).Emissive(.78f), 5);
-        Ring(renderer, foot, radius.x, radius.y, C(BossSignalCore, .95f).Emissive(.82f), 1.5f);
+        Ring(renderer, foot, radius.x, radius.y, C(attack.color).Emissive(.78f), 5);
+        Ring(renderer, foot, radius.x, radius.y, C(attack.highlight, .95f).Emissive(.82f), 1.5f);
 
         for (int mark = 0; mark < 12; ++mark)
         {
@@ -599,13 +644,13 @@ namespace combat_visuals
             const float y = radius.y * static_cast<float>(std::sin(angle));
             renderer.Line({foot.x + x * .91f, foot.y + y * .91f},
                           {foot.x + x * .97f, foot.y + y * .97f},
-                          2.4f, C(BossSignalCore, .88f).Emissive(.50f));
+                          2.4f, C(attack.highlight, .88f).Emissive(.50f));
         }
 
         // Only the inner timing line grows. The outside edge always marks the hit radius.
-        const float timing = .12f + .75f * progress;
+        const float timing = safe + (1 - safe) * (.12f + .75f * progress);
         Ring(renderer, foot, radius.x * timing, radius.y * timing,
-             C(BossSignalCore, .39f + progress * .43f).Emissive(.75f), 2.2f);
+             C(attack.highlight, .39f + progress * .43f).Emissive(.75f), 2.2f);
     }
 
     namespace
@@ -646,15 +691,16 @@ namespace combat_visuals
 
         void DrawBossSignal(Renderer& renderer, const echo::Monster& monster, Vec2 foot, double time)
         {
+            const auto& attack = echo::CombatWorld::BossAttack(monster.kind);
             const bool charging = monster.telegraph > 0;
             const float progress = charging ? BossChargeProgress(monster) : 0;
             const float beat = static_cast<float>(.5 + .5 * std::sin(time * 4));
             const float power = charging ? .54f + progress * .42f : .24f + beat * .10f;
             const Vec2 source(foot.x, foot.y - 76);
             const float width = charging ? 23 + 16 * progress : 20;
-            Ring(renderer, source, width, width * .28f, C(BossSignal, power).Emissive(.82f), 2);
+            Ring(renderer, source, width, width * .28f, C(attack.color, power).Emissive(.82f), 2);
             Glint(renderer, source, charging ? 4 + 7 * progress : 3 + beat,
-                  C(BossSignalCore, power).Emissive(1.1f));
+                  C(attack.highlight, power).Emissive(1.1f));
 
             for (int i = 0; i < (charging ? 14 : 5); ++i)
             {
@@ -664,18 +710,18 @@ namespace combat_visuals
                 const Vec2 p(source.x + std::cos(angle) * orbit,
                              source.y + std::sin(angle) * orbit * .44f - 4 * (i % 3));
                 Glint(renderer, p, charging ? 2.1f + (i % 3) * .8f : 1.4f,
-                      C(i % 3 == 0 ? BossSignalCore : BossSignal, power).Emissive(.92f));
+                      C(i % 3 == 0 ? attack.highlight : attack.color, power).Emissive(.92f));
                 if (charging && i % 3 == 0)
                 {
                     const Vec2 trail = Along(p, source, .29f);
-                    renderer.Line(p, trail, 1.5f, C(BossSignal, power * .61f).Emissive(.78f));
+                    renderer.Line(p, trail, 1.5f, C(attack.color, power * .61f).Emissive(.78f));
                 }
             }
             if (charging)
             {
                 const float rise = std::fmod(progress * 2.0f, 1.0f);
                 Ring(renderer, {source.x, source.y - rise * 28}, width * (1.05f + rise * .45f),
-                     width * .26f, C(BossSignalCore, (1 - rise) * power * .76f).Emissive(.91f), 2);
+                     width * .26f, C(attack.highlight, (1 - rise) * power * .76f).Emissive(.91f), 2);
             }
         }
 
@@ -810,26 +856,31 @@ namespace combat_visuals
 
     void DrawBossPulse(Renderer& renderer, const echo::BossPulse& pulse, Vec2 foot)
     {
+        const auto& attack = echo::CombatWorld::BossAttack(pulse.kind);
         const float age = std::clamp(1.0f - pulse.remaining / echo::BossPulse::Duration, 0.0f, 1.0f);
         const float fade = 1.0f - age;
-        const auto radius = prototype::layout::ProjectGroundRadius(echo::BossPulseRadius);
-        const float front = .20f + .80f * (1.0f - fade * fade * fade);
+        const auto radius = prototype::layout::ProjectGroundRadius(attack.radius);
+        const float safe = float(attack.safeRadius / attack.radius);
+        const float front = safe + (1 - safe) * (.20f + .80f * (1.0f - fade * fade * fade));
         const Vec2 source(foot.x, foot.y - 76);
         const float flash = std::max(0.f, 1.0f - age * 3.7f);
 
         Ring(renderer, foot, radius.x * front, radius.y * front,
-             C(BossSignal, fade * .64f).Emissive(1.05f), 12);
+             C(attack.color, fade * .64f).Emissive(1.05f), 12);
         Ring(renderer, foot, radius.x * front, radius.y * front,
-             C(BossSignalCore, fade).Emissive(1.20f), 3);
-        const float aftershock = std::max(.16f, front - .20f);
+             C(attack.highlight, fade).Emissive(1.20f), 3);
+        const float aftershock = std::max(safe, front - .20f);
         Ring(renderer, foot, radius.x * aftershock, radius.y * aftershock,
-             C(0xFF8CBB, fade * .68f).Emissive(.87f), 3);
-        Fragments(renderer, foot, age, radius.x * .98f, 57, BossSignal, 35);
+             C(attack.color, fade * .68f).Emissive(.87f), 3);
+        if (safe == 0)
+        {
+            Fragments(renderer, foot, age, radius.x * .98f, 57, attack.color, 35);
+        }
 
         Ring(renderer, {source.x, source.y - age * 16}, 20 + age * 70, 7 + age * 20,
-             C(BossSignalCore, fade * .86f).Emissive(1.20f), 3);
-        Glint(renderer, source, 16 * flash, C(0xFFF3DA, flash).Emissive(1.40f));
-        Fragments(renderer, source, age, 91, 48, 0xFFAA86, 16);
+             C(attack.highlight, fade * .86f).Emissive(1.20f), 3);
+        Glint(renderer, source, 16 * flash, C(attack.highlight, flash).Emissive(1.40f));
+        Fragments(renderer, source, age, 91, 48, attack.color, 16);
     }
 
     void DrawResidentTelegraph(Renderer& renderer, const echo::Npc& npc, Vec2 origin, Vec2 aim)

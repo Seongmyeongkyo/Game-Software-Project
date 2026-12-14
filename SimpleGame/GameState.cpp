@@ -111,7 +111,10 @@ namespace
         Scaled
     };
 
-    bool ValidCombat(const echo::CombatWorld& combat, MonsterStatsFormat format)
+    constexpr int SaveVersion = 7;
+
+    bool ValidCombat(const echo::CombatWorld& combat, MonsterStatsFormat format,
+                     int version = SaveVersion)
     {
         const auto& growth = combat.growth;
         auto validCounter = [](int value)
@@ -152,26 +155,50 @@ namespace
         {
             const int zoneLevel = echo::CombatWorld::ZoneLevel(monster.zoneX, monster.zoneY);
             if (monster.zoneX < -833334 || monster.zoneX > 833334 || monster.zoneY < -833334
-                || monster.zoneY > 833334 || monster.slot < 0 || monster.slot > 3
-                || monster.kind < 0 || monster.kind > 3 || monster.boss != (monster.slot == 3)
-                || monster.boss != (monster.kind == 3)
+                || monster.zoneY > 833334 || monster.slot < 0 || monster.slot > echo::BossMonsterSlot
+                || monster.kind < 0 || monster.kind >= echo::MonsterKindCount
+                || monster.boss != (monster.slot == echo::BossMonsterSlot)
+                || (!monster.boss && echo::CombatWorld::MonsterModelKind(monster.kind) != monster.kind)
+                || (!monster.boss && monster.kind == echo::LastTransmitterKind)
+                || (version < 6 && monster.kind > echo::LastTransmitterKind)
                 || monster.id != MonsterIdentity(monster.zoneX, monster.zoneY, monster.slot)
                 || !monsterIds.insert(monster.id).second || monster.level != zoneLevel + adaptation
                 || !ValidCoordinate(monster.x) || !ValidCoordinate(monster.y)
                 || !ValidCoordinate(monster.homeX) || !ValidCoordinate(monster.homeY)
                 || !std::isfinite(monster.maxHealth) || !std::isfinite(monster.health)
                 || monster.health < 0.0f || monster.health > monster.maxHealth
-                || !ValidTimer(monster.respawnTimer, 25.0f)
-                || !ValidTimer(monster.attackTimer, 4.0f) || !ValidTimer(monster.telegraph, 1.2f))
+                || !ValidTimer(monster.respawnTimer, monster.boss ? echo::BossRespawnSeconds : 25.0f)
+                || !ValidTimer(monster.attackTimer, 4.0f)
+                || !ValidTimer(monster.telegraph, echo::CombatWorld::BossAttack(monster.kind).windup))
             {
                 return false;
+            }
+
+            if (monster.boss)
+            {
+                if (version < 7)
+                {
+                    if (monster.kind != echo::LastTransmitterKind || monster.respawnTimer != 0.0f
+                        || (version == 6 && !echo::CombatWorld::IsSenderZone(monster.zoneX, monster.zoneY)))
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    const auto arena = echo::CombatWorld::BossEncounterForZone(monster.zoneX, monster.zoneY);
+                    if (!arena || arena->kind != monster.kind || arena->x != monster.homeX
+                        || arena->y != monster.homeY)
+                    {
+                        return false;
+                    }
+                }
             }
 
             const float expectedHealth = echo::CombatWorld::MonsterBaseHealth(monster, zoneLevel)
                                          * (monster.boss ? bossScale : normalScale);
 
-            if (monster.maxHealth != expectedHealth
-                || (monster.boss && monster.respawnTimer != 0.0f))
+            if (monster.maxHealth != expectedHealth)
             {
                 return false;
             }
@@ -217,7 +244,7 @@ namespace
         output << "COMBAT " << growth.level << ' ' << growth.xp << ' ' << growth.fragments << ' '
                << growth.cores << ' ' << growth.focusRank << ' ' << growth.magnetRank << ' '
                << growth.vitalityRank << ' ' << growth.kills << ' ' << growth.bosses << ' '
-               << combat.health << ' ' << combat.nextDropId << '\n';
+               << combat.health << ' ' << combat.nextDropId << ' ' << int(growth.senderDefeated) << '\n';
         output << "MONSTERS " << combat.monsters.size() << '\n';
 
         for (const auto& monster : combat.monsters)
@@ -244,7 +271,7 @@ namespace
         }
     }
 
-    bool ReadCombat(std::istream& input, echo::CombatWorld& combat)
+    bool ReadCombat(std::istream& input, echo::CombatWorld& combat, int version)
     {
         std::string token;
         auto& growth = combat.growth;
@@ -253,6 +280,12 @@ namespace
                                           >> growth.cores >> growth.focusRank >> growth.magnetRank
                                           >> growth.vitalityRank >> growth.kills >> growth.bosses
                                           >> combat.health >> combat.nextDropId);
+        if (valid && version >= 7)
+        {
+            int senderDefeated = 0;
+            valid = static_cast<bool>(input >> senderDefeated) && (senderDefeated == 0 || senderDefeated == 1);
+            growth.senderDefeated = senderDefeated == 1;
+        }
         size_t monsterCount = 0;
         valid = valid && static_cast<bool>(input >> token >> monsterCount) && token == "MONSTERS"
                 && monsterCount <= MaxMonsters;
@@ -301,11 +334,19 @@ namespace
             }
         }
 
-        if (!valid || !ValidCombat(combat, MonsterStatsFormat::RegionBase))
+        if (!valid || !ValidCombat(combat, MonsterStatsFormat::RegionBase, version))
         {
             return false;
         }
 
+        if (version < 6)
+        {
+            combat.UpdateLegacyMonsterPlacement();
+        }
+        if (version < 7)
+        {
+            combat.UpdateLegacyBossEncounters();
+        }
         combat.RestoreProgression();
         return true;
     }
@@ -772,7 +813,7 @@ namespace echo
 
         std::ostringstream output;
         output.imbue(std::locale::classic());
-        output << std::setprecision(17) << "ECHO_PROTO_SAVE 5\n"
+        output << std::setprecision(17) << "ECHO_PROTO_SAVE " << SaveVersion << '\n'
                << "STATE " << realm << ' ' << x << ' ' << y << ' ' << travelled << ' ' << deaths
                << ' ' << protection << ' ' << aggression << ' ' << curiosity << ' '
                << (broadcasting ? 1 : 0) << ' ' << nextEchoId << '\n'
@@ -934,7 +975,7 @@ namespace echo
         NpcWorld savedResidents;
         uint64_t savedCityNpcs = 0;
         bool valid = static_cast<bool>(input >> token >> version) && token == "ECHO_PROTO_SAVE"
-                     && (version >= 1 && version <= 5);
+                     && (version >= 1 && version <= SaveVersion);
         valid = valid && static_cast<bool>(input >> token) && token == "STATE"
                 && static_cast<bool>(input >> savedRealm >> savedX >> savedY >> savedTravelled
                                      >> savedDeaths >> savedProtection >> savedAggression
@@ -987,7 +1028,7 @@ namespace echo
         }
         if (valid && version >= 2)
         {
-            valid = ReadCombat(input, savedCombat);
+            valid = ReadCombat(input, savedCombat, version);
         }
 
         if (valid && version >= 3)

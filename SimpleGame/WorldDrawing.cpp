@@ -632,13 +632,19 @@ namespace prototype
         }
     }
 
-    void SceneDrawing::Arena(double x, double y)
+    void SceneDrawing::Arena(double x, double y, int kind)
     {
+        if (Distance(game->x, game->y, x, y) > 19)
+        {
+            return;
+        }
         const Vec2 arena = Iso(x, y);
+        const auto& attack = echo::CombatWorld::BossAttack(kind);
         draw->DrawFittedModel("world:boss-arena", arena, {6.0f, 6.0f, .30f}, 0, .68f);
-        Ring(arena.x, arena.y, 180, 90, 1.5f, C(0xB493CF, .38f).Emissive(.25f));
-        Ring(arena.x, arena.y, 170, 85, 1, C(0xB493CF, .16f));
-        Label(arena.x - 62, arena.y + 93, L"송신탑의 잔향 · 보스", 12, C(0xB3A4CA));
+        Ring(arena.x, arena.y, 180, 90, 1.5f, C(attack.color, .38f).Emissive(.25f));
+        Ring(arena.x, arena.y, 170, 85, 1, C(attack.color, .16f));
+        Label(arena.x - 62, arena.y + 93, echo::CombatWorld::MonsterName(kind) + L" · 경기장", 12,
+              C(attack.highlight));
     }
 
     void SceneDrawing::AmbientParticle(int index)

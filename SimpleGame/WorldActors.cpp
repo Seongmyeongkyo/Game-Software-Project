@@ -666,7 +666,7 @@ namespace prototype
             drawing.Hub(p.x, p.y);
             break;
         case EnvironmentKind::Arena:
-            drawing.Arena(p.x, p.y);
+            drawing.Arena(p.x, p.y, m_Index);
             break;
         case EnvironmentKind::Particle:
             drawing.AmbientParticle(m_Index);

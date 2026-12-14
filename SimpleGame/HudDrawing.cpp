@@ -272,8 +272,9 @@ namespace prototype
         Label(578, 34, lumia ? L"루미아" : L"현실 도시", 20, text, 600);
         Label(578,
               61,
-              lumia ? L"잔향 정원   ·   위험도 "
-                          + std::to_wstring(game->combat.DangerAt(game->x, game->y))
+              lumia ? std::wstring(echo::CombatWorld::RegionName(
+                          echo::CombatWorld::RegionAt(game->x, game->y)))
+                          + L"   ·   위험도 " + std::to_wstring(game->combat.DangerAt(game->x, game->y))
                     : L"2050   ·   해온시 달빛 지구",
               12,
               muted);

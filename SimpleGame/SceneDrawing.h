@@ -58,7 +58,7 @@ namespace prototype
         void DiscoveryMarker(int cx, int cy, double x, double y);
         void Backdrop();
         void Hub(double x, double y);
-        void Arena(double x, double y);
+        void Arena(double x, double y, int kind);
         void AmbientParticle(int index);
         void Sea(double x, double y);
         void Minimap();

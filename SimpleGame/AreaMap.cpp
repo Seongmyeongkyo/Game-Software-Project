@@ -45,6 +45,7 @@ namespace prototype
             const echo::QuestAnchor* story = nullptr;
             const echo::Npc* resident = nullptr;
             const echo::Monster* monster = nullptr;
+            const echo::BossEncounter* arena = nullptr;
         };
 
         std::vector<Contact> CollectContacts(const echo::GameState& game,
@@ -80,9 +81,12 @@ namespace prototype
             {
                 auto addMonster = [&](const echo::Monster& monster)
                 {
-                    if (monster.health > 0 && InRange(game, monster.x, monster.y, range))
+                    const bool awaitingBoss = !streamed && monster.boss && monster.health <= 0;
+                    const double x = awaitingBoss ? monster.homeX : monster.x;
+                    const double y = awaitingBoss ? monster.homeY : monster.y;
+                    if ((monster.health > 0 || awaitingBoss) && InRange(game, x, y, range))
                     {
-                        contacts.push_back({monster.x, monster.y, nullptr, nullptr, &monster});
+                        contacts.push_back({x, y, nullptr, nullptr, &monster});
                     }
                 };
                 // The minimap fits inside the streamed actor radius. Only the large map
@@ -107,6 +111,20 @@ namespace prototype
                     for (const auto& monster : game.combat.monsters)
                     {
                         addMonster(monster);
+                    }
+                    for (const auto& arena : echo::CombatWorld::StoryAreaBossEncounters())
+                    {
+                        if (InRange(game, arena.x, arena.y, range)
+                            && std::none_of(contacts.begin(), contacts.end(), [&](const Contact& contact)
+                                            {
+                                                const auto* monster = contact.monster;
+                                                return monster && monster->boss
+                                                       && monster->zoneX == arena.zoneX
+                                                       && monster->zoneY == arena.zoneY;
+                                            }))
+                        {
+                            contacts.push_back({arena.x, arena.y, nullptr, nullptr, nullptr, &arena});
+                        }
                     }
                 }
             }
@@ -148,6 +166,10 @@ namespace prototype
 
         Symbol ContactSymbol(const Contact& contact)
         {
+            if (contact.arena)
+            {
+                return Symbol::Boss;
+            }
             if (contact.monster)
             {
                 return contact.monster->boss ? Symbol::Boss : Symbol::Monster;
@@ -159,6 +181,14 @@ namespace prototype
 
         unsigned ContactColor(const Contact& contact, Symbol symbol)
         {
+            if (contact.arena || (contact.monster && contact.monster->boss))
+            {
+                if (contact.arena || contact.monster->health <= 0)
+                {
+                    return 0x94A5B8;
+                }
+                return echo::CombatWorld::BossAttack(contact.monster->kind).color;
+            }
             if (contact.resident && (contact.resident->defeated || contact.resident->hostile))
             {
                 return contact.resident->defeated ? 0x94A5B8 : 0xF5879F;
@@ -322,6 +352,10 @@ namespace prototype
 
         std::wstring Name(const Contact& contact)
         {
+            if (contact.arena)
+            {
+                return echo::CombatWorld::MonsterName(contact.arena->kind);
+            }
             if (contact.monster)
             {
                 return echo::CombatWorld::MonsterName(contact.monster->kind);
@@ -331,8 +365,17 @@ namespace prototype
 
         std::wstring Detail(const Contact& contact)
         {
+            if (contact.arena)
+            {
+                return L"보스 경기장 · 가까이 가면 출현";
+            }
             if (const auto* monster = contact.monster)
             {
+                if (monster->boss && monster->health <= 0)
+                {
+                    return L"보스 경기장 · 재출현까지 "
+                           + std::to_wstring(int(std::ceil(monster->respawnTimer))) + L"초";
+                }
                 return std::wstring(monster->boss ? L"보스" : L"일반") + L" Lv."
                        + std::to_wstring(monster->level) + L"  ·  HP "
                        + std::to_wstring(int(std::ceil(monster->health))) + L" / "
@@ -418,8 +461,9 @@ namespace prototype
         std::wstring bounds = L"플레이어 중심 좌우·상하 ±24칸";
         if (game->realm == 1)
         {
-            bounds +=
-                L"  ·  현재 위험도 " + std::to_wstring(game->combat.DangerAt(game->x, game->y));
+            bounds += L"  ·  ";
+            bounds += echo::CombatWorld::RegionName(echo::CombatWorld::RegionAt(game->x, game->y));
+            bounds += L"  ·  현재 위험도 " + std::to_wstring(game->combat.DangerAt(game->x, game->y));
         }
         Label(198, 194, bounds, 14, C(theme.muted));
         Label(1108, 155, L"[M / ESC] 닫기", 14, C(theme.accent));
@@ -474,6 +518,12 @@ namespace prototype
                          contacts.end(),
                          [&](const Contact& a, const Contact& b)
                          {
+                             const bool bossA = ContactSymbol(a) == Symbol::Boss;
+                             const bool bossB = ContactSymbol(b) == Symbol::Boss;
+                             if (bossA != bossB)
+                             {
+                                 return bossA;
+                             }
                              return DistanceSquared(*game, a) < DistanceSquared(*game, b);
                          });
         const size_t selected = std::min(view->mapSelection, contacts.size() - 1);

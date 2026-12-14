@@ -296,7 +296,8 @@
         bar.setAttribute('aria-label', `${monster.name} 생명력`);
         health.append(bar);
         const position = node('td', `${format.format(monster.x)}, ${format.format(monster.y)}`);
-        position.append(node('small', `구역 ${monster.zone_x}, ${monster.zone_y}`, 'npc-job'));
+        const zone = `구역 ${monster.zone_x}, ${monster.zone_y}`;
+        position.append(node('small', monster.region ? `${monster.region} · ${zone}` : zone, 'npc-job'));
         const scope = monster.simulated ? '시뮬레이션 중' : monster.nearby ? '주변 · 비활성' : '범위 밖';
         row.append(identity, classification, status, health, position, node('td', scope));
         return row;

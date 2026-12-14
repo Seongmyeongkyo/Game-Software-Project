@@ -824,6 +824,158 @@ namespace
               "Returning to work does not restore the winner's HP");
     }
 
+    void RegionalMonsterPlacement()
+    {
+        using echo::CombatWorld;
+        using echo::LumiaRegion;
+        CombatWorld combat;
+        combat.EnsureNearbyZones(0, 0);
+
+        struct Encounter
+        {
+            int zoneX;
+            int zoneY;
+            LumiaRegion region;
+            int first;
+            int second;
+        };
+
+        const Encounter encounters[] = {{0, 0, LumiaRegion::Garden, 0, 1},
+                                       {-1, 0, LumiaRegion::RecordStreet, 2, 4},
+                                       {-1, -1, LumiaRegion::Grove, 5, 6},
+                                       {0, -1, LumiaRegion::BroadcastRelay, 7, 8}};
+        for (const auto& encounter : encounters)
+        {
+            int first = 0;
+            int second = 0;
+            for (const auto& monster : combat.monsters)
+            {
+                if (monster.zoneX != encounter.zoneX || monster.zoneY != encounter.zoneY || monster.boss)
+                {
+                    continue;
+                }
+                Check(CombatWorld::RegionAt(monster.homeX, monster.homeY) == encounter.region,
+                      "Monster home is inside the encounter region");
+                Check(monster.kind == encounter.first || monster.kind == encounter.second,
+                      "Encounter only uses its regional species");
+                first += monster.kind == encounter.first;
+                second += monster.kind == encounter.second;
+            }
+            Check(first > 0 && second > 0 && first + second == 3, "Both species spawn in the region");
+        }
+
+        const auto isBoss = [](const echo::Monster& monster)
+        {
+            return monster.boss && monster.kind == echo::LastTransmitterKind;
+        };
+        const auto boss = std::find_if(combat.monsters.begin(), combat.monsters.end(), isBoss);
+        Check(boss != combat.monsters.end() && boss->kind == echo::LastTransmitterKind
+                  && CombatWorld::RegionAt(boss->homeX, boss->homeY) == LumiaRegion::SenderArena,
+              "Last transmitter belongs to the sender arena");
+
+        for (const auto& site : CombatWorld::StoryAreaBossEncounters())
+        {
+            combat.EnsureNearbyZones(site.x, site.y);
+            const auto localBoss = std::find_if(combat.monsters.begin(), combat.monsters.end(),
+                                                [&](const auto& monster)
+                                                {
+                                                    return monster.boss && monster.homeX == site.x
+                                                           && monster.homeY == site.y;
+                                                });
+            Check(localBoss != combat.monsters.end() && localBoss->kind == site.kind,
+                  "Each authored arena receives its regional boss");
+        }
+
+        combat.EnsureNearbyZones(-917, 521);
+        const auto explored = combat.monsters;
+        combat.EnsureNearbyZones(0, 0);
+        combat.EnsureNearbyZones(-917, 521);
+        Check(combat.monsters.size() == explored.size(), "Returning retains regional encounters");
+        Check(std::count_if(combat.monsters.begin(), combat.monsters.end(), isBoss) == 1,
+              "Exploration cannot duplicate the story boss");
+
+        CombatWorld reverseOrder;
+        reverseOrder.EnsureNearbyZones(-917, 521);
+        for (const auto& monster : reverseOrder.monsters)
+        {
+            const auto found = std::find_if(explored.begin(), explored.end(), [&](const auto& saved)
+                                            { return saved.id == monster.id; });
+            Check(found != explored.end() && found->kind == monster.kind
+                      && found->homeX == monster.homeX && found->homeY == monster.homeY,
+                  "Exploration order does not change procedural encounters");
+        }
+    }
+
+    void RegionalBossCombat()
+    {
+        using echo::CombatWorld;
+        const auto& sites = CombatWorld::StoryAreaBossEncounters();
+        const auto& rootArena = sites[3];
+        const auto& rootAttack = CombatWorld::BossAttack(rootArena.kind);
+        for (double distance : {rootAttack.safeRadius - .02, rootAttack.safeRadius + .02,
+                                rootAttack.radius + .02})
+        {
+            CombatWorld combat;
+            combat.EnsureNearbyZones(rootArena.x + distance, rootArena.y);
+            for (auto& monster : combat.monsters)
+            {
+                if (monster.kind == rootArena.kind && monster.homeX == rootArena.x)
+                {
+                    monster.attackTimer = 0;
+                }
+                else
+                {
+                    monster.health = 0;
+                }
+            }
+            combat.shotCooldown = 100;
+            for (int frame = 0; frame < 40 && combat.bossPulses.empty(); ++frame)
+            {
+                combat.Update(.05, rootArena.x + distance, rootArena.y, false);
+            }
+            Check(combat.bossPulses.size() == 1 && combat.bossPulses.front().kind == rootArena.kind,
+                  "The grove boss emits its own pulse");
+            Check((combat.health < 100) == (distance >= rootAttack.safeRadius && distance < rootAttack.radius),
+                  "The grove pulse matches the inner safe radius and outer damage boundary");
+        }
+
+        for (size_t index : {size_t{0}, size_t{1}})
+        {
+            CombatWorld combat;
+            const auto& site = sites[index];
+            combat.EnsureNearbyZones(site.x, site.y);
+            combat.EnsureNearbyZones(-100, -100);
+            for (auto& monster : combat.monsters)
+            {
+                const bool target = monster.kind == site.kind && monster.homeX == site.x
+                                    && monster.homeY == site.y;
+                monster.health = target ? .01f : 0;
+                monster.attackTimer = 4;
+            }
+            const auto getBoss = [&]() -> const echo::Monster&
+            {
+                return *std::find_if(combat.monsters.begin(), combat.monsters.end(), [&](const auto& monster)
+                                     { return monster.kind == site.kind && monster.homeX == site.x; });
+            };
+            for (int frame = 0; frame < 20 && getBoss().health > 0; ++frame)
+            {
+                combat.Update(.05, site.x + 1.8, site.y, false);
+            }
+            Check(getBoss().health == 0 && getBoss().respawnTimer > echo::BossRespawnSeconds - 1,
+                  "A defeated boss receives a respawn countdown");
+            Check(combat.growth.bosses == 1 && combat.growth.senderDefeated == (index == 0),
+                  "Regional kills count toward the quest and only the sender unlocks its cinematic");
+            const auto id = getBoss().id;
+            for (int frame = 0; frame < 910 && getBoss().health <= 0; ++frame)
+            {
+                combat.Update(.1, -100, -100, false);
+            }
+            Check(getBoss().id == id && getBoss().health == getBoss().maxHealth
+                      && getBoss().x == site.x && getBoss().y == site.y,
+                  "A distant boss respawns at its arena with the same identity");
+        }
+    }
+
     void BossPulseBehavior()
     {
         for (double distance : {echo::BossPulseRadius - .01, echo::BossPulseRadius,
@@ -900,6 +1052,8 @@ int main()
         ResidentBehavior();
         ResidentDuelBehavior();
         ResidentDuelWinnerBehavior();
+        RegionalMonsterPlacement();
+        RegionalBossCombat();
         BossPulseBehavior();
         MainQuestReplayBehavior();
         echo::QuestState restored;

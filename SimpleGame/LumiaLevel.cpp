@@ -12,7 +12,7 @@ namespace prototype
     {
         PlaceQuestActors();
         Group("landmarks")
-            .Spawn<EnvironmentActor>("boss-arena", EnvironmentKind::Arena)
+            .Spawn<EnvironmentActor>("boss-arena", EnvironmentKind::Arena, echo::LastTransmitterKind)
             .SetPosition(echo::BossHomeOffsetX, echo::BossHomeOffsetY);
         Actor* player = Group("characters").FindChild("player");
         Group("characters").Spawn<Actor>("residents");
@@ -31,6 +31,16 @@ namespace prototype
 
     void LumiaLevel::PopulateCell(Actor& cell, int x, int y)
     {
+        if (layout::Mod(x, echo::CombatZoneSize) == 6 && layout::Mod(y, echo::CombatZoneSize) == 6)
+        {
+            const int zoneX = (x - 6) / echo::CombatZoneSize;
+            const int zoneY = (y - 6) / echo::CombatZoneSize;
+            const auto arena = echo::CombatWorld::BossEncounterForZone(zoneX, zoneY);
+            if (arena && arena->kind != echo::LastTransmitterKind)
+            {
+                cell.Spawn<EnvironmentActor>("regional-boss-arena", EnvironmentKind::Arena, arena->kind);
+            }
+        }
         PopulateLumiaScenery(cell, x, y);
     }
 

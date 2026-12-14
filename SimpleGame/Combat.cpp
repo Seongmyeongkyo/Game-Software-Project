@@ -1,7 +1,9 @@
 #include "stdafx.h"
 #include "Combat.h"
 #include "NpcWorld.h"
+#include "Quests.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -11,6 +13,172 @@ namespace
     constexpr int MaximumCounter = 1000000000;
     constexpr size_t MaximumMonsters = 100000;
     constexpr size_t MaximumDrops = 250000;
+
+    using echo::CombatZoneSize;
+    using echo::LumiaRegion;
+
+    enum MonsterKind
+    {
+        NoiseFragment,
+        Sentinel,
+        BrokenMask,
+        LastTransmitter = echo::LastTransmitterKind,
+        RewindStalker,
+        LightrootBinder,
+        AfterglowMoth,
+        SignalJammer,
+        SplitTransmitter,
+        GardenWarden,
+        RewindPursuer,
+        RootSovereign,
+        RelayController
+    };
+
+    struct MonsterDefinition
+    {
+        const wchar_t* name;
+        float health;
+        float damage;
+        double speed;
+        int experience;
+        int fragments;
+    };
+
+    constexpr std::array<MonsterDefinition, echo::MonsterKindCount> MonsterDefinitions{{
+        {L"잡음 편린", 32, 8, 1.05, 16, 3},
+        {L"미련의 파수체", 40, 10, 1.05, 20, 4},
+        {L"끊어진 가면", 48, 12, 1.60, 24, 5},
+        {L"마지막 송신자", 140, 18, .85, 110, 25},
+        {L"되감기 추적자", 44, 11, 1.65, 24, 5},
+        {L"빛뿌리 결속체", 52, 12, .85, 24, 5},
+        {L"잔광 나방", 34, 9, 1.55, 20, 4},
+        {L"송출 차단기", 48, 10, .95, 24, 5},
+        {L"분기 송신체", 52, 13, 1.00, 28, 6},
+        {L"정원의 파수장", 150, 17, .85, 110, 25},
+        {L"역재생 추적자", 125, 17, 1.55, 110, 25},
+        {L"빛뿌리 군주", 175, 20, .72, 115, 27},
+        {L"중계층 관제자", 155, 21, .95, 115, 27},
+    }};
+
+    constexpr echo::BossAttackProfile SenderAttack{echo::BossPulseRadius, 0.0,
+                                                   echo::BossPulseWindup, 3.8f, 0xFF5D66, 0xFFD19C};
+    constexpr std::array<echo::BossAttackProfile, 4> RegionalBossAttacks{{
+        {3.2, 0.0, 1.0f, 3.5f, 0xF5BE55, 0xFFE7A7},
+        {2.4, 0.0, .72f, 2.55f, 0xD682FF, 0xEAD4FF},
+        {4.2, 1.45, 1.3f, 3.8f, 0x6CDE88, 0xDAFFC2},
+        {4.0, 0.0, 1.25f, 3.9f, 0x53BFFF, 0xD5F8FF},
+    }};
+    constexpr std::array<MonsterKind, 4> RegionalBossModels{
+        Sentinel, RewindStalker, LightrootBinder, SplitTransmitter};
+
+    constexpr std::array<echo::BossEncounter, 5> AuthoredBosses{{
+        {0, 0, LastTransmitter, echo::BossHomeOffsetX, echo::BossHomeOffsetY},
+        {1, 0, GardenWarden, 18, 6},
+        {-1, 1, RewindPursuer, -6, 18},
+        {-1, -2, RootSovereign, -6, -18},
+        {0, -2, RelayController, 6, -18},
+    }};
+
+    const MonsterDefinition& Definition(int kind)
+    {
+        return MonsterDefinitions[kind >= 0 && kind < echo::MonsterKindCount ? kind : NoiseFragment];
+    }
+
+    uint32_t RegionHash(int x, int y)
+    {
+        uint32_t value = uint32_t(x) * 374761393u + uint32_t(y) * 668265263u + 0x4151A577u;
+        value = (value ^ (value >> 13)) * 1274126177u;
+        return value ^ (value >> 16);
+    }
+
+    LumiaRegion RegionForZone(int x, int y)
+    {
+        if (y == -2 && x >= -1 && x <= 0)
+        {
+            return x == -1 ? LumiaRegion::Grove : LumiaRegion::BroadcastRelay;
+        }
+        if (x >= -1 && x <= 1 && y >= -1 && y <= 1)
+        {
+            if (x < 0)
+            {
+                return y < 0 ? LumiaRegion::Grove : LumiaRegion::RecordStreet;
+            }
+            return y < 0 ? LumiaRegion::BroadcastRelay : LumiaRegion::Garden;
+        }
+
+        const int regionX = int(std::floor((x + 1) / 3.0));
+        const int regionY = int(std::floor((y + 1) / 3.0));
+        return static_cast<LumiaRegion>(RegionHash(regionX, regionY) % 4);
+    }
+
+    struct SpawnPoint
+    {
+        double x;
+        double y;
+    };
+
+    constexpr int NormalSlots = echo::BossMonsterSlot;
+    constexpr std::array<SpawnPoint, NormalSlots> DefaultHomes{{{3.0, 2.5}, {6.8, 5.1}, {9.4, 8.3}}};
+    constexpr std::array<SpawnPoint, NormalSlots> GardenHomes{{{3.4, 1.1}, {10.3, 2.3}, {5.8, 9.1}}};
+    constexpr std::array<SpawnPoint, NormalSlots> RecordHomes{{{2.6, 5.5}, {5.2, 8.0}, {9.7, 7.1}}};
+    constexpr std::array<SpawnPoint, NormalSlots> GroveHomes{{{2.8, 4.7}, {6.4, 3.1}, {1.8, 8.1}}};
+    constexpr std::array<SpawnPoint, NormalSlots> RelayHomes{{{3.0, 2.6}, {6.6, 5.3}, {9.5, 8.7}}};
+    constexpr std::array<SpawnPoint, NormalSlots> ArenaOutskirts{{{2.0, 2.0}, {10.0, 2.0}, {10.0, 10.0}}};
+    constexpr std::array<std::array<MonsterKind, 2>, 4> RegionMonsters{{
+        {NoiseFragment, Sentinel},
+        {BrokenMask, RewindStalker},
+        {LightrootBinder, AfterglowMoth},
+        {SignalJammer, SplitTransmitter},
+    }};
+
+    SpawnPoint HomeOffset(int x, int y, int slot)
+    {
+        if (y == 0 && x == 0)
+        {
+            return GardenHomes[slot];
+        }
+        if (y == 0 && x == -1)
+        {
+            return RecordHomes[slot];
+        }
+        if (y == -1 && x == -1)
+        {
+            return GroveHomes[slot];
+        }
+        if (y == -1 && x == 0)
+        {
+            return RelayHomes[slot];
+        }
+        if (echo::CombatWorld::BossEncounterForZone(x, y))
+        {
+            return ArenaOutskirts[slot];
+        }
+        return DefaultHomes[slot];
+    }
+
+    void PlaceMonster(echo::Monster& monster, const std::optional<echo::BossEncounter>& encounter)
+    {
+        const int zx = monster.zoneX;
+        const int zy = monster.zoneY;
+        monster.boss = monster.slot == echo::BossMonsterSlot;
+        if (monster.boss)
+        {
+            monster.kind = encounter->kind;
+            monster.homeX = encounter->x;
+            monster.homeY = encounter->y;
+        }
+        else
+        {
+            const auto offset = HomeOffset(zx, zy, monster.slot);
+            const auto& roster = RegionMonsters[static_cast<size_t>(RegionForZone(zx, zy))];
+            const auto variant = monster.slot < 2 ? monster.slot : RegionHash(zx, zy) % roster.size();
+            monster.kind = roster[variant];
+            monster.homeX = zx * double(CombatZoneSize) + offset.x;
+            monster.homeY = zy * double(CombatZoneSize) + offset.y;
+        }
+        monster.x = monster.homeX;
+        monster.y = monster.homeY;
+    }
 
     int AddBounded(int value, int amount)
     {
@@ -40,9 +208,26 @@ namespace
     {
         const int zoneLevel = echo::CombatWorld::ZoneLevel(monster.zoneX, monster.zoneY);
         const int adaptation = std::max(0, monster.level - zoneLevel);
-        return monster.boss
-                   ? 18.0f + 3.0f * (zoneLevel - 1) + .8f * adaptation
-                   : 8.0f + 2.0f * monster.kind + 1.5f * (zoneLevel - 1) + .45f * adaptation;
+        const float base = Definition(monster.kind).damage;
+        return monster.boss ? base + 3.0f * (zoneLevel - 1) + .8f * adaptation
+                            : base + 1.5f * (zoneLevel - 1) + .45f * adaptation;
+    }
+
+    bool NearLumiaQuestAnchor(double x, double y)
+    {
+        if (std::abs(x) >= CombatZoneSize || std::abs(y) >= CombatZoneSize)
+        {
+            return false;
+        }
+
+        for (const auto& anchor : echo::QuestAnchors())
+        {
+            if (anchor.realm == 1 && Distance(x, y, anchor.x, anchor.y) < 2.6)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     void RecordProjectileTrail(echo::Projectile& projectile)
@@ -128,6 +313,84 @@ namespace echo
         return int(std::clamp(1.0 + std::floor(distance * 0.75), 1.0, 50.0));
     }
 
+    LumiaRegion CombatWorld::RegionAt(double x, double y)
+    {
+        if (!std::isfinite(x) || !std::isfinite(y) || std::abs(x) >= 1.0e7 || std::abs(y) >= 1.0e7)
+        {
+            return LumiaRegion::Garden;
+        }
+        if (Distance(x, y, BossHomeOffsetX, BossHomeOffsetY) <= BossPulseRadius)
+        {
+            return LumiaRegion::SenderArena;
+        }
+        if (Distance(x, y, 0.0, 0.0) < ResonanceHubRadius)
+        {
+            return LumiaRegion::Garden;
+        }
+        return RegionForZone(int(std::floor(x / CombatZoneSize)), int(std::floor(y / CombatZoneSize)));
+    }
+
+    const wchar_t* CombatWorld::RegionName(LumiaRegion region)
+    {
+        switch (region)
+        {
+        case LumiaRegion::Garden:
+            return L"잔향 정원";
+        case LumiaRegion::RecordStreet:
+            return L"기록 거리";
+        case LumiaRegion::Grove:
+            return L"빛이 머무는 숲";
+        case LumiaRegion::BroadcastRelay:
+            return L"비공개 송출 중계층";
+        case LumiaRegion::SenderArena:
+            return L"송신자 경기장";
+        }
+        return L"루미아";
+    }
+
+    bool CombatWorld::IsSenderZone(int zx, int zy)
+    {
+        return zx == 0 && zy == 0;
+    }
+
+    const std::array<BossEncounter, 5>& CombatWorld::StoryAreaBossEncounters()
+    {
+        return AuthoredBosses;
+    }
+
+    std::optional<BossEncounter> CombatWorld::BossEncounterForZone(int zx, int zy)
+    {
+        for (const auto& arena : AuthoredBosses)
+        {
+            if (zx == arena.zoneX && zy == arena.zoneY)
+            {
+                return arena;
+            }
+        }
+
+        // Each generated 3x3 region has one arena. The authored hub and southern
+        // approach use their fixed sites instead.
+        if (zx % 3 != 0 || zy % 3 != 0 || (zx == 0 && (zy == 0 || zy == -3)))
+        {
+            return std::nullopt;
+        }
+        const int kind = GardenWarden + static_cast<int>(RegionForZone(zx, zy));
+        return BossEncounter{zx, zy, kind, zx * double(CombatZoneSize) + 6,
+                             zy * double(CombatZoneSize) + 6};
+    }
+
+    const BossAttackProfile& CombatWorld::BossAttack(int kind)
+    {
+        return kind >= GardenWarden && kind <= RelayController ? RegionalBossAttacks[kind - GardenWarden]
+                                                               : SenderAttack;
+    }
+
+    int CombatWorld::MonsterModelKind(int kind)
+    {
+        return kind >= GardenWarden && kind <= RelayController ? RegionalBossModels[kind - GardenWarden]
+                                                               : kind;
+    }
+
     int CombatWorld::MonsterLevelBonus() const
     {
         return std::clamp(growth.level, 1, MaximumLevel) - 1 + std::clamp(growth.focusRank, 0, 30)
@@ -144,8 +407,8 @@ namespace echo
     float CombatWorld::MonsterBaseHealth(const Monster& monster, int zoneLevel)
     {
         const int levelBonus = zoneLevel - 1;
-        return monster.boss ? 140.0f + 24.0f * levelBonus
-                            : 32.0f + 8.0f * monster.kind + 11.0f * levelBonus;
+        const float base = Definition(monster.kind).health;
+        return base + (monster.boss ? 24.0f : 11.0f) * levelBonus;
     }
 
     float CombatWorld::MonsterHealthScale(bool boss) const
@@ -187,19 +450,7 @@ namespace echo
 
     std::wstring CombatWorld::MonsterName(int kind)
     {
-        switch (kind)
-        {
-        case 0:
-            return L"잡음 편린";
-        case 1:
-            return L"미련의 파수체";
-        case 2:
-            return L"끊어진 가면";
-        case 3:
-            return L"마지막 송신자";
-        default:
-            return L"손상된 기록";
-        }
+        return kind >= 0 && kind < MonsterKindCount ? Definition(kind).name : L"손상된 기록";
     }
 
     void CombatWorld::EnsureNearbyZones(double px, double py)
@@ -212,71 +463,70 @@ namespace echo
 
         const int centerX = int(std::floor(px / CombatZoneSize));
         const int centerY = int(std::floor(py / CombatZoneSize));
-        const double offsetsX[] = {3.0, 4.0, 5.0, BossHomeOffsetX};
-        const double offsetsY[] = {1.5, -1.0, 2.0, BossHomeOffsetY};
         const int adaptation = MonsterLevelBonus();
         const float normalScale = MonsterHealthScale(false);
         const float bossScale = MonsterHealthScale(true);
+        std::array<std::array<unsigned, 3>, 3> present{};
+
+        for (const Monster& monster : monsters)
+        {
+            const int x = monster.zoneX - centerX + 1;
+            const int y = monster.zoneY - centerY + 1;
+            if (x >= 0 && x < 3 && y >= 0 && y < 3)
+            {
+                present[x][y] |= 1u << monster.slot;
+            }
+        }
 
         for (int zx = centerX - 1; zx <= centerX + 1; ++zx)
         {
             for (int zy = centerY - 1; zy <= centerY + 1; ++zy)
             {
-                const bool exists =
-                    std::any_of(monsters.begin(),
-                                monsters.end(),
-                                [zx, zy](const Monster& monster)
-                                {
-                                    return monster.zoneX == zx && monster.zoneY == zy;
-                                });
-                if (exists)
+                const auto arena = BossEncounterForZone(zx, zy);
+                const int count = NormalSlots + (arena ? 1 : 0);
+                const unsigned occupied = present[zx - centerX + 1][zy - centerY + 1];
+                const unsigned required = (1u << count) - 1u;
+                if ((occupied & required) == required)
                 {
                     continue;
                 }
 
-                if (monsters.size() + 4 > MaximumMonsters)
+                const int zoneLevel = ZoneLevel(zx, zy);
+                std::array<Monster, NormalSlots + 1> group{};
+                auto end = group.begin();
+                for (int slot = 0; slot < count; ++slot)
+                {
+                    if (occupied & (1u << slot))
+                    {
+                        continue;
+                    }
+                    Monster& monster = *end++;
+                    monster.id = MonsterId(zx, zy, slot);
+                    monster.zoneX = zx;
+                    monster.zoneY = zy;
+                    monster.slot = slot;
+                    monster.level = zoneLevel + adaptation;
+                    PlaceMonster(monster, arena);
+                    monster.maxHealth = MonsterBaseHealth(monster, zoneLevel)
+                                        * (monster.boss ? bossScale : normalScale);
+                    monster.health = monster.maxHealth;
+                    monster.attackTimer = 1.0f;
+                }
+
+                if (std::any_of(group.begin(), end, [](const Monster& monster)
+                                { return std::abs(monster.x) >= 1.0e7 || std::abs(monster.y) >= 1.0e7; }))
+                {
+                    continue;
+                }
+
+                if (monsters.size() + size_t(end - group.begin()) > MaximumMonsters)
                 {
                     announcement =
                         L"프로토타입 지역 보존 한계에 도달했습니다. 기존 구역은 유지됩니다.";
                     return;
                 }
 
-                // A neighbour at the numeric world limit must not create invalid save coordinates.
-                bool validHomes = true;
-                for (int slot = 0; slot < 4; ++slot)
-                {
-                    if (std::abs(zx * CombatZoneSize + offsetsX[slot]) >= 1.0e7
-                        || std::abs(zy * CombatZoneSize + offsetsY[slot]) >= 1.0e7)
-                    {
-                        validHomes = false;
-                    }
-                }
-                if (!validHomes)
-                {
-                    continue;
-                }
-
-                const int zoneLevel = ZoneLevel(zx, zy);
-                for (int slot = 0; slot < 4; ++slot)
-                {
-                    Monster monster;
-                    monster.id = MonsterId(zx, zy, slot);
-                    monster.zoneX = zx;
-                    monster.zoneY = zy;
-                    monster.slot = slot;
-                    monster.kind = slot;
-                    monster.level = zoneLevel + adaptation;
-                    monster.boss = slot == 3;
-                    monster.homeX = zx * CombatZoneSize + offsetsX[slot];
-                    monster.homeY = zy * CombatZoneSize + offsetsY[slot];
-                    monster.x = monster.homeX;
-                    monster.y = monster.homeY;
-                    monster.maxHealth = MonsterBaseHealth(monster, zoneLevel)
-                                        * (monster.boss ? bossScale : normalScale);
-                    monster.health = monster.maxHealth;
-                    monster.attackTimer = 1.0f;
-                    monsters.push_back(monster);
-                }
+                monsters.insert(monsters.end(), group.begin(), end);
                 dirty = true;
             }
         }
@@ -304,6 +554,57 @@ namespace echo
     {
         ApplyLevelUps();
         RefreshMonsterStats();
+    }
+
+    void CombatWorld::UpdateLegacyMonsterPlacement()
+    {
+        monsters.erase(std::remove_if(monsters.begin(), monsters.end(), [](const Monster& monster)
+                                      {
+                                          return monster.boss
+                                                 && !IsSenderZone(monster.zoneX, monster.zoneY);
+                                      }),
+                       monsters.end());
+
+        for (Monster& monster : monsters)
+        {
+            if (monster.boss)
+            {
+                continue;
+            }
+
+            const double remaining = static_cast<double>(monster.health) / monster.maxHealth;
+            PlaceMonster(monster, std::nullopt);
+            monster.maxHealth = MonsterBaseHealth(monster, ZoneLevel(monster.zoneX, monster.zoneY));
+            monster.health = static_cast<float>(remaining * monster.maxHealth);
+        }
+    }
+
+    void CombatWorld::UpdateLegacyBossEncounters()
+    {
+        for (Monster& monster : monsters)
+        {
+            if (monster.boss)
+            {
+                if (monster.health <= 0)
+                {
+                    growth.senderDefeated = true;
+                    monster.health = monster.maxHealth;
+                    monster.attackTimer = 1.0f;
+                    monster.telegraph = 0;
+                    monster.x = monster.homeX;
+                    monster.y = monster.homeY;
+                }
+                continue;
+            }
+
+            if (!IsSenderZone(monster.zoneX, monster.zoneY)
+                && BossEncounterForZone(monster.zoneX, monster.zoneY))
+            {
+                const auto offset = HomeOffset(monster.zoneX, monster.zoneY, monster.slot);
+                monster.x = monster.homeX = monster.zoneX * double(CombatZoneSize) + offset.x;
+                monster.y = monster.homeY = monster.zoneY * double(CombatZoneSize) + offset.y;
+            }
+        }
     }
 
     void CombatWorld::AddExperience(int amount)
@@ -357,17 +658,17 @@ namespace echo
         monster.health = 0.0f;
         monster.telegraph = 0.0f;
         monster.attackTimer = 0.0f;
-        monster.respawnTimer = monster.boss ? 0.0f : 25.0f;
+        monster.respawnTimer = monster.boss ? BossRespawnSeconds : 25.0f;
         growth.kills = AddBounded(growth.kills, 1);
         const int zoneLevel = ZoneLevel(monster.zoneX, monster.zoneY);
-        const int baseExperience =
-            monster.boss ? 110 + monster.level * 10 : 16 + monster.kind * 4 + monster.level * 3;
+        const auto& definition = Definition(monster.kind);
+        const int baseExperience = definition.experience + monster.level * (monster.boss ? 10 : 3);
         constexpr int BonusCapLevels = 20;
         constexpr int BonusPercentPerLevel = 5;
         const int levelGap = std::clamp(monster.level - growth.level, 0, BonusCapLevels);
         const int experience =
             baseExperience + baseExperience * levelGap * BonusPercentPerLevel / 100;
-        const int fragments = monster.boss ? 25 + zoneLevel * 4 : 3 + monster.kind + zoneLevel;
+        const int fragments = definition.fragments + zoneLevel * (monster.boss ? 4 : 1);
         const auto experienceNotice = L"공명 경험 +" + std::to_wstring(experience);
         const int previousLevel = growth.level;
         announcement = MonsterName(monster.kind) + L" 정화 · " + experienceNotice;
@@ -382,12 +683,16 @@ namespace echo
         if (monster.boss)
         {
             growth.bosses = AddBounded(growth.bosses, 1);
+            if (monster.kind == LastTransmitterKind)
+            {
+                growth.senderDefeated = true;
+            }
             DropLoot(monster.x + 0.3, monster.y - 0.2, 1, 1);
             DropLoot(monster.x - 0.3, monster.y + 0.2, 2, 35);
             if (!levelUp)
             {
-                announcement = L"마지막 송신자 정화 · " + experienceNotice
-                               + L" · 공명핵과 송신자 기록을 회수할 수 있습니다.";
+                announcement = MonsterName(monster.kind) + L" 정화 · " + experienceNotice
+                               + L" · 공명핵을 회수할 수 있습니다.";
             }
         }
         else if (monster.id % 3 == 0)
@@ -646,17 +951,13 @@ namespace echo
             dirty = true;
         };
 
+        const auto playerRegion = RegionAt(playerX, playerY);
         for (Monster& monster : monsters)
         {
             const double distance = Distance(playerX, playerY, monster.x, monster.y);
-            if (distance > MonsterSimulationRadius)
-            {
-                continue;
-            }
-
             if (monster.health <= 0.0f)
             {
-                if (!monster.boss && monster.respawnTimer > 0.0f)
+                if (monster.respawnTimer > 0.0f && (monster.boss || distance <= MonsterSimulationRadius))
                 {
                     monster.respawnTimer = std::max(0.0f, monster.respawnTimer - float(dt));
                     dirty = true;
@@ -671,6 +972,10 @@ namespace echo
                 }
                 continue;
             }
+            if (distance > MonsterSimulationRadius)
+            {
+                continue;
+            }
 
             if (monster.attackTimer > 0.0f)
             {
@@ -678,30 +983,34 @@ namespace echo
                 dirty = true;
             }
 
-            if (monster.boss && monster.telegraph > 0.0f)
+            if (monster.boss)
             {
-                monster.telegraph = std::max(0.0f, monster.telegraph - float(dt));
-                dirty = true;
+                const auto& attack = BossAttack(monster.kind);
                 if (monster.telegraph <= 0.0f)
                 {
-                    bossPulses.push_back({monster.x, monster.y});
-                    if (distance < BossPulseRadius)
+                    if (monster.attackTimer <= 0.0f && distance < attack.radius + 1.2)
                     {
-                        hurtPlayer(MonsterAttackDamage(monster));
+                        monster.telegraph = attack.windup;
+                        dirty = true;
                     }
-                    monster.attackTimer = 3.8f;
                 }
-                continue;
+                else
+                {
+                    monster.telegraph = std::max(0.0f, monster.telegraph - float(dt));
+                    dirty = true;
+                    if (monster.telegraph <= 0.0f)
+                    {
+                        bossPulses.push_back({monster.x, monster.y, BossPulse::Duration, monster.kind});
+                        if (distance >= attack.safeRadius && distance < attack.radius)
+                        {
+                            hurtPlayer(MonsterAttackDamage(monster));
+                        }
+                        monster.attackTimer = attack.cooldown;
+                    }
+                    continue;
+                }
             }
-
-            if (monster.boss && monster.attackTimer <= 0.0f && distance < 4.2)
-            {
-                monster.telegraph = BossPulseWindup;
-                dirty = true;
-                continue;
-            }
-
-            if (!monster.boss && distance < 0.8 && monster.attackTimer <= 0.0f)
+            else if (distance < 0.8 && monster.attackTimer <= 0.0f)
             {
                 hurtPlayer(MonsterAttackDamage(monster));
                 monster.attackTimer = 1.1f;
@@ -712,7 +1021,12 @@ namespace echo
             double destinationY = monster.homeY;
             const double homeDistance =
                 Distance(monster.x, monster.y, monster.homeX, monster.homeY);
-            if (distance < 6.0 && homeDistance < 6.0)
+            const auto homeRegion = RegionAt(monster.homeX, monster.homeY);
+            if (monster.telegraph > 0.0f)
+            {
+                continue;
+            }
+            if (distance < 6.0 && homeDistance < 6.0 && playerRegion == homeRegion)
             {
                 destinationX = playerX;
                 destinationY = playerY;
@@ -721,11 +1035,16 @@ namespace echo
             const double remaining = Distance(monster.x, monster.y, destinationX, destinationY);
             if (remaining > 0.55)
             {
-                const double speed = monster.boss ? 0.85 : (monster.kind == 2 ? 1.6 : 1.05);
+                const double speed = Definition(monster.kind).speed;
                 const double step = std::min(remaining, dt * speed);
                 const double nextX = monster.x + (destinationX - monster.x) / remaining * step;
                 const double nextY = monster.y + (destinationY - monster.y) / remaining * step;
-                if (Distance(nextX, nextY, 0.0, 0.0) >= ResonanceHubRadius)
+                const bool returning = destinationX == monster.homeX && destinationY == monster.homeY;
+                if (Distance(nextX, nextY, 0.0, 0.0) >= ResonanceHubRadius
+                    && (returning || (RegionAt(nextX, nextY) == homeRegion
+                                      && !NearLumiaQuestAnchor(nextX, nextY)
+                                      && (!monster.boss
+                                          || Distance(nextX, nextY, monster.homeX, monster.homeY) < 2.8))))
                 {
                     monster.x = nextX;
                     monster.y = nextY;

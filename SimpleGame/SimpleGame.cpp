@@ -1319,14 +1319,14 @@ namespace
             if (!PanelOpen() && state->realm == 1)
             {
                 const int previousDeaths = state->deaths;
-                const int previousBosses = state->combat.growth.bosses;
+                const bool senderDefeated = state->combat.growth.senderDefeated;
                 state->UpdateCombat(dt, view.guarding);
                 if (state->deaths > previousDeaths)
                 {
                     view.deathFlash = 1.0f;
                     OpenCinematic(narrative::StoryMoment::FirstEcho);
                 }
-                else if (state->combat.growth.bosses > previousBosses)
+                else if (!senderDefeated && state->combat.growth.senderDefeated)
                 {
                     OpenCinematic(narrative::StoryMoment::BossResolved);
                 }

@@ -86,20 +86,24 @@ namespace
     {
         if (monster.health <= 0.0f)
         {
-            return !monster.boss && monster.respawnTimer > 0.0f ? "respawning" : "defeated";
+            return monster.respawnTimer > 0.0f ? "respawning" : "defeated";
         }
         return monster.boss && monster.telegraph > 0.0f ? "charging" : "alive";
     }
 
     std::string_view MonsterName(int kind)
     {
-        static const std::array names = {Utf8(echo::CombatWorld::MonsterName(0)),
-                                         Utf8(echo::CombatWorld::MonsterName(1)),
-                                         Utf8(echo::CombatWorld::MonsterName(2)),
-                                         Utf8(echo::CombatWorld::MonsterName(3)),
-                                         Utf8(echo::CombatWorld::MonsterName(-1))};
-        return kind >= 0 && static_cast<size_t>(kind) < names.size() - 1 ? names[kind]
-                                                                         : names.back();
+        static const auto names = []
+        {
+            std::array<std::string, echo::MonsterKindCount + 1> result;
+            for (int index = 0; index < echo::MonsterKindCount; ++index)
+            {
+                result[index] = Utf8(echo::CombatWorld::MonsterName(index));
+            }
+            result.back() = Utf8(echo::CombatWorld::MonsterName(-1));
+            return result;
+        }();
+        return kind >= 0 && kind < echo::MonsterKindCount ? names[kind] : names.back();
     }
 
     void WriteMonster(std::ostream& out,
@@ -108,11 +112,15 @@ namespace
     {
         const auto status = MonsterStatus(monster);
         const bool nearby = NearbyMonster(snapshot, monster);
-        const bool simulated = snapshot.combatRunning && nearby && status != "defeated";
+        const bool simulated = snapshot.combatRunning && status != "defeated"
+                               && (nearby || (monster.boss && status == "respawning"));
         const bool targeted =
             snapshot.combatRunning && monster.health > 0.0f && monster.id == snapshot.targetId;
         out << "{\"id\":\"" << monster.id << "\",\"name\":";
         JsonString(out, MonsterName(monster.kind));
+        out << ",\"region\":";
+        JsonText(out, echo::CombatWorld::RegionName(
+                          echo::CombatWorld::RegionAt(monster.homeX, monster.homeY)));
         out << ",\"kind\":" << monster.kind << ",\"boss\":" << monster.boss
             << ",\"level\":" << monster.level << ",\"status\":\"" << status << '"'
             << ",\"health\":" << monster.health << ",\"max_health\":" << monster.maxHealth
