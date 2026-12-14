@@ -278,9 +278,15 @@ namespace combat_visuals
                  2.0f);
         }
 
-        const int modelKind = echo::CombatWorld::MonsterModelKind(monster.kind);
-        const auto* model = renderer.Models().Find("monster-kind:" + std::to_string(modelKind));
-        const float scale = monster.boss && modelKind != monster.kind ? 1.19f : .9f;
+        const auto* model = renderer.Models().Find("monster-kind:" + std::to_string(monster.kind));
+        const int fallbackKind = echo::CombatWorld::MonsterModelKind(monster.kind);
+        const bool dedicatedBoss = monster.boss && model && fallbackKind != monster.kind;
+        float scale = .9f;
+        if (!model && fallbackKind != monster.kind)
+        {
+            model = renderer.Models().Find("monster-kind:" + std::to_string(fallbackKind));
+            scale = 1.19f;
+        }
         const auto& attack = echo::CombatWorld::BossAttack(monster.kind);
         if (monster.boss && model)
         {
@@ -302,7 +308,7 @@ namespace combat_visuals
         }
         if (!renderer.DrawModel(model, foot, {{scale, scale, scale}, yaw, clip, animationTime}))
         {
-            switch (modelKind)
+            switch (fallbackKind)
             {
             case 0:
                 NoiseFragment(renderer, foot, bob);
@@ -327,7 +333,14 @@ namespace combat_visuals
         }
 
         const float width = monster.boss ? 118.0f : 76.0f;
-        const float top = foot.y - (monster.boss ? 142.0f : 102.0f) + bob;
+        float labelHeight = monster.boss ? 142.0f : 102.0f;
+        if (dedicatedBoss)
+        {
+            // Leave space for projected depth, attack poses and the health bar below the name.
+            const float meshHeight = model->maximum.z * scale * prototype::layout::IsoTileX;
+            labelHeight = std::max(labelHeight, meshHeight + 60.0f);
+        }
+        const float top = foot.y - labelHeight + bob;
         const float fraction =
             std::clamp(monster.health / std::max(1.0f, monster.maxHealth), 0.0f, 1.0f);
         Text(renderer,
